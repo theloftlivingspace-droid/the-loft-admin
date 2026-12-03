@@ -2350,7 +2350,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
       </div>
 
       {/* Filter tabs — underline style like Little Hotelier's list tabs */}
-      <div className="flex items-center gap-1 mb-4" style={{ borderBottom: `1px solid ${T.hair}` }}>
+      <div className="flex items-center gap-1 mb-4 overflow-x-auto" style={{ borderBottom: `1px solid ${T.hair}` }}>
         {([
           { key: 'all',       label: `${t('ci_filter_all')} (${stays.length})` },
           { key: 'checkedin', label: `${t('ci_filter_checkedin')} (${counts.checkedin})` },
@@ -2358,7 +2358,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
           { key: 'arrivals',  label: `${t('ci_filter_arrivals')} (${counts.arrivals})` },
         ] as const).map(tab => (
           <button key={tab.key} onClick={() => setView(tab.key)}
-            className="press f-thai flex-1 md:flex-none px-3 py-2 text-xs"
+            className="press f-thai flex-none whitespace-nowrap px-3 py-2 text-xs"
             style={view === tab.key
               ? { color: T.teal, fontWeight: 600, borderBottom: `2px solid ${T.teal}`, marginBottom: -1 }
               : { color: T.inkSoft, fontWeight: 400, borderBottom: '2px solid transparent', marginBottom: -1 }}>
@@ -2388,7 +2388,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
                   <tr style={{ background: '#F1F3F7', color: T.inkSoft, fontSize: 11.5 }}>
                     {[tStatic('สถานะ', 'Status'), tStatic('ห้อง', 'Room'), tStatic('แขก', 'Guest'), tStatic('ช่องทาง', 'Channel'),
                       tStatic('เช็คอิน', 'Check-in'), tStatic('เช็คเอาท์', 'Check-out'), tStatic('คืน', 'Nights'), tStatic('รหัสจอง', 'Res. ID'), tStatic('โน้ต', 'Note'), ''].map((h, i) => (
-                      <th key={i} className={`text-left font-semibold px-2 md:px-3 py-2.5 whitespace-nowrap${[3, 7, 8].includes(i) ? ' hidden md:table-cell' : ''}`} style={{ borderBottom: `1px solid ${T.hair}` }}>{h}</th>
+                      <th key={i} className={`text-left font-semibold px-2 md:px-3 py-2.5 whitespace-nowrap${[0, 3, 7, 8].includes(i) ? ' hidden md:table-cell' : ''}`} style={{ borderBottom: `1px solid ${T.hair}` }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -2402,14 +2402,15 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
                       <Fragment key={key}>
                         <tr ref={el => { tableRowRefs.current[key] = el; }} onClick={() => setOpenRow(open ? null : key)} className="cursor-pointer"
                           style={{ borderBottom: `1px solid ${T.hair}`, background: highlightKey === folderKey(s.roomNum, s.checkin, s.resId) ? '#FFF4D6' : open ? '#F7F9FB' : T.card, transition: 'background 0.3s' }}>
-                          <td className="px-2 md:px-3 py-2.5 whitespace-nowrap">
-                            <span className="inline-block rounded px-1.5 md:px-2 py-0.5 text-[10.5px] md:text-[11px] font-semibold" style={{ background: ps.bg, color: '#fff' }}>{t(ps.label)}</span>
+                          <td className="px-3 py-2.5 whitespace-nowrap hidden md:table-cell">
+                            <span className="inline-block rounded px-2 py-0.5 text-[11px] font-semibold" style={{ background: ps.bg, color: '#fff' }}>{t(ps.label)}</span>
                           </td>
                           <td className="px-2 md:px-3 py-2.5 whitespace-nowrap">
-                            <span className="f-num font-semibold" style={{ color: '#8A94A6' }}>{s.roomNum}</span>
+                            <span className="md:hidden inline-block rounded px-1.5 py-0.5 f-num font-bold text-[12px]" style={{ background: ps.bg, color: '#fff' }}>{s.roomNum}</span>
+                            <span className="hidden md:inline f-num font-semibold" style={{ color: '#8A94A6' }}>{s.roomNum}</span>
                             <span className="ml-2 hidden md:inline" style={{ color: T.ink }}>{ROOM_LIST.find(r => r.num === s.roomNum)?.type ?? ''}</span>
                           </td>
-                          <td className="px-2 md:px-3 py-2.5 font-medium" style={{ color: T.ink, minWidth: 90 }}>{s.guest}</td>
+                          <td className="px-2 md:px-3 py-2.5 font-medium" style={{ color: T.ink }}>{s.guest}</td>
                           <td className="px-3 py-2.5 whitespace-nowrap hidden md:table-cell">
                             <span className="rounded px-2 py-0.5 text-[11px] font-semibold" style={{ background: cs.bg, color: cs.fg }}>{channelIcon(s.channel)} {s.channel || '—'}</span>
                           </td>
@@ -2424,8 +2425,8 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
                         </tr>
                         {open && (
                           <tr style={{ borderBottom: `1px solid ${T.hair}` }}>
-                            <td colSpan={10} style={{ background: T.paper, padding: 8 }}>
-                              <div style={{ maxWidth: 560 }}>{renderStayCard(s)}</div>
+                            <td colSpan={10} style={{ background: T.paper, padding: 8, maxWidth: 0, overflow: 'hidden' }}>
+                              <div style={{ maxWidth: 560, width: '100%' }}>{renderStayCard(s)}</div>
                             </td>
                           </tr>
                         )}
