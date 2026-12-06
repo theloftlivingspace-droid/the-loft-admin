@@ -21,7 +21,7 @@ const CENTER_OFFSET = Math.floor(VISIBLE_DAYS / 2);
 const MAX_BACK_MONTHS = 3;
 const FORWARD_DAYS = 30;
 
-// ─── Physical room list (all 10 units), grouped exactly like the property
+// ─── Physical room list (10 Loft units + MyCondo 363), grouped like the property
 // sections shown in Little Hotelier's own calendar ───────────────────────────
 const ROOM_GROUPS: { label: string; labelTh: string; rooms: { num: string; type: string }[] }[] = [
   { label: 'The Loft Elegance Living Space', labelTh: 'เดอะลอฟท์ เอเลแกนซ์', rooms: [{ num: '103', type: 'Elegance' }, { num: '204', type: 'Elegance' }] },
@@ -30,6 +30,7 @@ const ROOM_GROUPS: { label: string; labelTh: string; rooms: { num: string; type:
   { label: 'The Loft Radiance Living Space', labelTh: 'เดอะลอฟท์ เรเดียนซ์', rooms: [{ num: '209', type: 'Radiance' }, { num: '210', type: 'Radiance' }] },
   { label: 'The Loft Retro Living Space',    labelTh: 'เดอะลอฟท์ เรโทร',     rooms: [{ num: '108', type: 'Retro' }] },
   { label: 'The Loft Luxury Living Space',   labelTh: 'เดอะลอฟท์ ลักซ์ชัวรี่', rooms: [{ num: '300', type: 'Luxury' }] },
+  { label: 'MyCondo',                        labelTh: 'มายคอนโด',            rooms: [{ num: '363', type: 'MyCondo' }] },
 ];
 
 // ─── OTA label (text only — bar color encodes stay status; the label itself
