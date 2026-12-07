@@ -1295,7 +1295,22 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
           // already written the sheet. Resync instead of leaving a stale date
           // that makes a retry fail with "same as current checkout".
           setExtendError('⏳ เซิร์ฟเวอร์ตอบช้า — อาจบันทึกแล้ว กำลังรีเฟรชข้อมูล...');
-          setTimeout(() => { load(); }, 8000);
+          // After resyncing, check whether the new date really landed. If it
+          // did, close the modal and confirm; if not, tell the user it's safe
+          // to retry. (Apartmentery sync status is unknown on this path —
+          // the hourly automation picks up the new date.)
+          setTimeout(async () => {
+            let fresh: Stay[] = [];
+            try { fresh = (await load()) ?? []; } catch { /* load() surfaces its own error */ }
+            const saved = fresh.find(x => x.resId === resId)?.checkout === extendDate;
+            if (saved) {
+              setExtendModal(m => (m && m.resId === resId ? null : m));
+              setExtendError('');
+              showToast(`🗓️ บันทึกวันเช็คเอาท์ใหม่แล้ว (${extendDate}) — ซิงก์ Apartmentery ตามรอบอัตโนมัติ`);
+            } else {
+              setExtendError('ยังไม่พบวันที่ใหม่ในระบบ — ลองกดบันทึกอีกครั้งได้');
+            }
+          }, 8000);
         } else {
           setExtendError(j.error || `HTTP ${r.status}`);
         }
