@@ -409,6 +409,12 @@ const ROOM_LIST: { num: string; type: string }[] = [
 // synced in as just "205" with no "Allure"), which left the label blank.
 const ROOM_TYPE_MAP: Record<string, string> = Object.fromEntries(ROOM_LIST.map(r => [r.num, r.type]));
 
+// Units outside ROOM_LIST (other properties synced into the same sheet) that
+// still need a type label on stay cards / table rows. Kept separate so they
+// don't appear in the room-status grid or KPI totals.
+const EXTERNAL_ROOM_TYPES: Record<string, string> = { '363': 'MyCondo' };
+const roomTypeLabel = (num: string): string => ROOM_TYPE_MAP[num] ?? EXTERNAL_ROOM_TYPES[num] ?? '';
+
 // Rooms forced to show "closed" on the grid regardless of booking/checkout
 // data — e.g. mid-renovation rooms with no stays or housekeeping logs to
 // derive a status from. Remove a room's number from this set once it's
@@ -1950,7 +1956,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
                       title={isViewingToday && !isCancelled && !isCheckedOut ? t('ci_move_room_title') : undefined}>
                       <span className="f-num text-2xl font-semibold leading-none" style={{ color: T.brass }}>{s.roomNum}</span>
                       <span className="text-[9px] mt-1 tracking-wide uppercase" style={{ color: 'rgba(255,255,255,0.7)' }}>
-                        {ROOM_TYPE_MAP[s.roomNum] || s.room.replace(s.roomNum, '').trim().split(' ')[0]}
+                        {roomTypeLabel(s.roomNum) || s.room.replace(s.roomNum, '').trim().split(' ')[0]}
                       </span>
                     </div>
 
@@ -2408,7 +2414,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
                           <td className="px-2 md:px-3 py-2.5 whitespace-nowrap">
                             <span className="md:hidden inline-block rounded px-1.5 py-0.5 f-num font-bold text-[12px]" style={{ background: ps.bg, color: '#fff' }}>{s.roomNum}</span>
                             <span className="hidden md:inline f-num font-semibold" style={{ color: '#8A94A6' }}>{s.roomNum}</span>
-                            <span className="ml-2 hidden md:inline" style={{ color: T.ink }}>{ROOM_LIST.find(r => r.num === s.roomNum)?.type ?? ''}</span>
+                            <span className="ml-2 hidden md:inline" style={{ color: T.ink }}>{roomTypeLabel(s.roomNum)}</span>
                           </td>
                           <td className="px-2 md:px-3 py-2.5 font-medium" style={{ color: T.ink }}>{s.guest}</td>
                           <td className="px-3 py-2.5 whitespace-nowrap hidden md:table-cell">
