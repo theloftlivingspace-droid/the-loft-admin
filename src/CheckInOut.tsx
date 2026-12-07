@@ -1310,7 +1310,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
             } else {
               setExtendError('ยังไม่พบวันที่ใหม่ในระบบ — ลองกดบันทึกอีกครั้งได้');
             }
-          }, 8000);
+          }, 13000);
         } else {
           setExtendError(j.error || `HTTP ${r.status}`);
         }
