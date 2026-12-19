@@ -9,7 +9,7 @@
 //
 // รวมหน้า "ทำความสะอาดรายสัปดาห์" (ผู้เช่ารายเดือน) ไว้ที่นี่ด้วย เพราะแผน Vercel Hobby จำกัด 12 Serverless Functions — เพิ่มไฟล์ใหม่ไม่ได้
 // GET /api/daily-summary?action=weekly-plan&from=YYYY-MM-DD&days=7
-// PUT /api/daily-summary?action=weekly-flag   body: { kind:'skip'|'linen', room:'204', date:'YYYY-MM-DD', on:boolean }
+// PUT /api/daily-summary?action=weekly-flag   body: { kind:'skip'|'linen'|'extra', room:'204', date:'YYYY-MM-DD', on:boolean }
 import { verifyToken } from '../lib/session.js';
 
 const BOT = (process.env.LINE_BOT_URL || '').replace(/\/$/, '');
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
     path = '/api/weekly-cleaning/plan?days=' + days + (ISO.test(from) ? '&from=' + from : ''); method = 'GET';
   }
   else if (action === 'weekly-flag' && req.method === 'PUT') {
-    const kind = body.kind === 'linen' ? 'linen' : body.kind === 'skip' ? 'skip' : '';
+    const kind = body.kind === 'linen' ? 'linen' : body.kind === 'skip' ? 'skip' : body.kind === 'extra' ? 'extra' : '';
     const room = String(body.room || '');
     const date = String(body.date || '');
     if (!kind || !/^\d{3}$/.test(room) || !ISO.test(date)) { res.status(400).json({ ok: false, error: 'bad_request' }); return; }
