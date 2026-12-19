@@ -5,7 +5,7 @@ import { useLang } from './LanguageContext';
 import { getAuthToken } from './auth';
 
 // หน้า "ทำความสะอาดรายสัปดาห์" (ผู้เช่ารายเดือน) — ดูแผนรายวัน + กดข้ามรอบ / เปลี่ยนผ้า
-// คุยกับ hotel-line-bot ผ่าน /api/weekly-cleaning (ตัวกลางบน Vercel, เฉพาะ role=admin) — ผลเหมือนคำสั่ง LINE /skip /linen
+// คุยกับ hotel-line-bot ผ่าน /api/daily-summary?action=weekly-* (ตัวกลางบน Vercel, เฉพาะ role=admin — รวมไว้ที่เดียวเพราะแผน Hobby จำกัด 12 functions) — ผลเหมือนคำสั่ง LINE /skip /linen
 
 type Item = { room: string; type?: string; guest: string; guests: string; checkIn: string; checkOut: string; linen: boolean; reason: 'guest_skip' | 'overflow' | null };
 type Day = { date: string; dow: number; cleans: Item[]; skipped: Item[] };
@@ -13,8 +13,8 @@ type Plan = { enabled: boolean; window: string; fromCheckIn: string; minNights: 
 
 const DAYS = 7;
 
-async function call(action: 'plan' | 'flag', init?: { method?: string; body?: unknown; query?: string }) {
-  const res = await fetch(`/api/weekly-cleaning?action=${action}${init?.query ? `&${init.query}` : ''}`, {
+async function call(action: 'weekly-plan' | 'weekly-flag', init?: { method?: string; body?: unknown; query?: string }) {
+  const res = await fetch(`/api/daily-summary?action=${action}${init?.query ? `&${init.query}` : ''}`, {
     method: init?.method || 'GET',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
@@ -43,7 +43,7 @@ export default function WeeklyCleaning() {
     let alive = true;
     (async () => {
       try {
-        const p = await call('plan', { query: `from=${from}&days=${DAYS}` }) as unknown as Plan;
+        const p = await call('weekly-plan', { query: `from=${from}&days=${DAYS}` }) as unknown as Plan;
         if (alive) { setPlan(p); setErr(''); }
       } catch (e) { if (alive) setErr((e as Error).message); }
       finally { if (alive) setLoading(false); }
@@ -55,7 +55,7 @@ export default function WeeklyCleaning() {
 
   const flag = async (kind: 'skip' | 'linen', room: string, date: string, on: boolean) => {
     setBusy(`${kind}:${room}:${date}`); setErr('');
-    try { await call('flag', { method: 'PUT', body: { kind, room, date, on } }); reload(); }
+    try { await call('weekly-flag', { method: 'PUT', body: { kind, room, date, on } }); reload(); }
     catch (e) { setErr((e as Error).message); }
     finally { setBusy(''); }
   };
