@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Ban, ChevronLeft, ChevronRight, Loader2, RefreshCw, Shirt, Sparkles, Undo2, X } from 'lucide-react';
+import { Ban, BrushCleaning, ChevronLeft, ChevronRight, Loader2, RefreshCw, Shirt, Sparkles, Undo2, X } from 'lucide-react';
 import { T } from './theme';
 import { useLang } from './LanguageContext';
 import { getAuthToken } from './auth';
@@ -44,6 +44,8 @@ export default function WeeklyCleaning() {
   const [busy, setBusy] = useState('');   // `${kind}:${room}:${date}`
   const [addFor, setAddFor] = useState('');       // วันที่ที่กำลังเพิ่มงานพิเศษ
   const [addRoom, setAddRoom] = useState('');
+  const [rowExtra, setRowExtra] = useState('');        // `${room}:${date}` ของการ์ดห้องที่กำลังเลือกวันทำความสะอาดพิเศษ
+  const [rowExtraDate, setRowExtraDate] = useState('');
 
   const [tick, setTick] = useState(0);   // เพิ่มค่าเพื่อสั่งโหลดแผนใหม่ (รีเฟรช/หลังกดปุ่ม)
   useEffect(() => {
@@ -70,12 +72,21 @@ export default function WeeklyCleaning() {
     const msg = skipDeadlinePassed(date) ? t('wc_skip_late') : t('wc_skip_confirm');
     if (window.confirm(msg.replace('{room}', room))) flag('skip', room, date, true);
   };
-  const tryAddExtra = async (d: Day) => {
+  // เพิ่มงานพิเศษ: เตือนเมื่อวันเป้าหมายเต็มเพดาน (ยังเพิ่มได้) — เช็กได้เฉพาะวันที่อยู่ในช่วง 7 วันที่โหลดมา
+  const addExtra = async (room: string, date: string): Promise<boolean> => {
+    const day = plan?.days.find(x => x.date === date);
+    const load = day ? day.cleans.length + day.extras.length : 0;
+    if (plan && load >= plan.maxPerDay && !window.confirm(t('wc_extra_cap').replace('{n}', String(load)).replace('{max}', String(plan.maxPerDay)).replace('{room}', room))) return false;
+    await flag('extra', room, date, true);
+    return true;
+  };
+  const tryAddExtra = async (d: Day) => {            // ปุ่มระดับวัน (ห้องที่ไม่มีการ์ดในวันนั้น)
     if (!addRoom) return;
-    const load = d.cleans.length + d.extras.length;
-    if (plan && load >= plan.maxPerDay && !window.confirm(t('wc_extra_cap').replace('{n}', String(load)).replace('{max}', String(plan.maxPerDay)).replace('{room}', addRoom))) return;
-    await flag('extra', addRoom, d.date, true);
-    setAddFor(''); setAddRoom('');
+    if (await addExtra(addRoom, d.date)) { setAddFor(''); setAddRoom(''); }
+  };
+  const tryRowExtra = async (room: string) => {      // ปุ่มในการ์ดห้อง: รู้ห้องแล้ว เลือกแค่วันที่
+    if (!rowExtraDate || rowExtraDate < bangkokToday()) return;
+    if (await addExtra(room, rowExtraDate)) setRowExtra('');
   };
 
   const dayLabel = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -139,7 +150,22 @@ export default function WeeklyCleaning() {
                   <button className="press focus-ring" disabled={!!busy} onClick={() => trySkip(c.room, d.date)} style={{ ...btn, color: T.wine }}>
                     {busy === `skip:${c.room}:${d.date}` ? Spin : <Ban size={14} />}{t('wc_skip')}
                   </button>
+                  <button className="press focus-ring" disabled={!!busy} aria-expanded={rowExtra === `${c.room}:${d.date}`}
+                    onClick={() => { const k = `${c.room}:${d.date}`; setRowExtra(rowExtra === k ? '' : k); setRowExtraDate(addDays(today, 1)); }}
+                    style={{ ...btn, color: T.brassDeep }}>
+                    <BrushCleaning size={14} />{t('wc_extra_row')}
+                  </button>
                 </div>
+                {rowExtra === `${c.room}:${d.date}` && (
+                  <div style={{ width: '100%', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <label style={{ fontSize: 13, color: T.inkSoft }} htmlFor={`xd-${c.room}-${d.date}`}>{t('wc_extra_date').replace('{room}', c.room)}</label>
+                    <input id={`xd-${c.room}-${d.date}`} type="date" min={today} value={rowExtraDate} onChange={e => setRowExtraDate(e.target.value)} style={{ ...field, flex: 1, minWidth: 150 }} />
+                    <button className="press focus-ring" disabled={!!busy || !rowExtraDate || rowExtraDate < today} onClick={() => tryRowExtra(c.room)} style={{ ...btn, background: T.navy, color: '#fff', borderColor: T.navy }}>
+                      {busy.startsWith('extra:') ? Spin : <Sparkles size={14} />}{t('wc_extra_confirm')}
+                    </button>
+                    <div style={{ width: '100%', fontSize: 12, color: T.inkSoft }}>{t('wc_extra_hint')}</div>
+                  </div>
+                )}
               </div>
             ))}
 
@@ -197,7 +223,7 @@ export default function WeeklyCleaning() {
               </div>
             ) : (
               <button className="press focus-ring" onClick={() => { setAddFor(d.date); setAddRoom(''); }} style={{ ...btn, marginTop: 12, width: '100%' }}>
-                {t('wc_extra_add')}
+                {t('wc_extra_add_other')}
               </button>
             )}
           </div>
