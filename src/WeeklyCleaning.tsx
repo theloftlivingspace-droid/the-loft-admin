@@ -94,16 +94,10 @@ export default function WeeklyCleaning() {
     <div className="p-4 md:p-8 f-thai" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 820 }}>
       <div>
         <div style={{ fontWeight: 800, fontSize: 20, color: T.ink }}>{t('wc_title')}</div>
-        <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 4 }}>{t('wc_subtitle')}</div>
       </div>
 
       {plan && !plan.enabled && (
         <div style={{ ...card, background: T.brassPale, borderColor: T.hairGold, fontSize: 14, color: T.ink }}>{t('wc_server_off')}</div>
-      )}
-      {plan && (
-        <div style={{ fontSize: 12, color: T.inkSoft }}>
-          {t('wc_rules').replace('{window}', plan.window).replace('{from}', plan.fromCheckIn).replace('{nights}', String(plan.minNights)).replace('{max}', String(plan.maxPerDay))}
-        </div>
       )}
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
