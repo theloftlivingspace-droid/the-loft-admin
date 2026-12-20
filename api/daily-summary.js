@@ -6,11 +6,16 @@
 // PUT  /api/daily-summary?action=settings     body: { morning:{enabled,time}, evening:{enabled,time,onlyWhenFlagged} }
 // GET  /api/daily-summary?action=history&days=14
 // POST /api/daily-summary?action=run          body: { kind:'morning'|'evening', dryRun?:boolean }   (dryRun=false → ส่งทดสอบเข้า LINE แอดมินทันที)
+//
+// รวมหน้า "ทำความสะอาดรายสัปดาห์" (ผู้เช่ารายเดือน) ไว้ที่นี่ด้วย เพราะแผน Vercel Hobby จำกัด 12 Serverless Functions — เพิ่มไฟล์ใหม่ไม่ได้
+// GET /api/daily-summary?action=weekly-plan&from=YYYY-MM-DD&days=7
+// PUT /api/daily-summary?action=weekly-flag   body: { kind:'skip'|'linen'|'extra', room:'204', date:'YYYY-MM-DD', on:boolean }
 import { verifyToken } from '../lib/session.js';
 
 const BOT = (process.env.LINE_BOT_URL || '').replace(/\/$/, '');
 const BOT_TOKEN = process.env.LINE_BOT_ADMIN_TOKEN || '';
 const SECRET = process.env.SESSION_SECRET || '';
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 // Render แผน free ตื่นช้า (30-60 วิ) — ขอเวลาเพิ่ม
 export const config = { maxDuration: 60 };
@@ -44,6 +49,19 @@ export default async function handler(req, res) {
     path = '/api/daily-summary/run'; method = 'POST';
     // dryRun=false = ส่งทดสอบจริง (force) เข้า LINE แอดมิน; ค่าอื่นทั้งหมด = ดูตัวอย่างเฉยๆ
     payload = body.dryRun === false ? { kind, dryRun: false, force: true } : { kind, dryRun: true };
+  }
+  else if (action === 'weekly-plan' && req.method === 'GET') {
+    const from = String((req.query && req.query.from) || '');
+    const days = Math.min(Math.max(parseInt(String((req.query && req.query.days) || '7'), 10) || 7, 1), 14);
+    path = '/api/weekly-cleaning/plan?days=' + days + (ISO.test(from) ? '&from=' + from : ''); method = 'GET';
+  }
+  else if (action === 'weekly-flag' && req.method === 'PUT') {
+    const kind = body.kind === 'linen' ? 'linen' : body.kind === 'skip' ? 'skip' : body.kind === 'extra' ? 'extra' : '';
+    const room = String(body.room || '');
+    const date = String(body.date || '');
+    if (!kind || !/^\d{3}$/.test(room) || !ISO.test(date)) { res.status(400).json({ ok: false, error: 'bad_request' }); return; }
+    path = '/api/weekly-cleaning/flag'; method = 'PUT';
+    payload = { kind, room, date, on: body.on !== false };            // ส่งเฉพาะฟิลด์ที่รู้จัก (บอทตรวจซ้ำอีกชั้น)
   }
   else { res.status(400).json({ ok: false, error: 'bad_request' }); return; }
 
