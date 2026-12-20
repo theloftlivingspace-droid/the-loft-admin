@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Ban, BrushCleaning, ChevronLeft, ChevronRight, Loader2, RefreshCw, Shirt, Sparkles, Undo2, X } from 'lucide-react';
+import { Ban, BrushCleaning, ChevronLeft, ChevronRight, Loader2, RefreshCw, Sparkles, Undo2, X } from 'lucide-react';
 import { T } from './theme';
 import { useLang } from './LanguageContext';
 import { getAuthToken } from './auth';
 
-// หน้า "ทำความสะอาดรายสัปดาห์" (ผู้เช่ารายเดือน) — ดูแผนรายวัน + กดข้ามรอบ / เปลี่ยนผ้า / เพิ่มทำความสะอาดพิเศษ
+// หน้า "ทำความสะอาดรายสัปดาห์" (ผู้เช่ารายเดือน) — ตารางแผนรายวัน + กดข้ามรอบ / เปลี่ยนผ้า / เพิ่มทำความสะอาดพิเศษ
 // คุยกับ hotel-line-bot ผ่าน /api/daily-summary?action=weekly-* (ตัวกลางบน Vercel, เฉพาะ role=admin — รวมไว้ที่เดียวเพราะแผน Hobby จำกัด 12 functions)
 // ผลเหมือนคำสั่ง LINE /skip /linen /extra
 
@@ -92,12 +92,32 @@ export default function WeeklyCleaning() {
   const dayLabel = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const Spin = <Loader2 size={14} className="animate-spin" />;
   const today = bangkokToday();
-  const rowBox = (bg: string): React.CSSProperties => ({ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 10, padding: 10, borderRadius: 12, background: bg });
-  const badge = (bg: string, fg: string): React.CSSProperties => ({ minWidth: 52, textAlign: 'center', padding: '8px 6px', borderRadius: 10, background: bg, color: fg, fontWeight: 800 });
-  const actions: React.CSSProperties = { width: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 };
+  const COLS = 7;
+
+  const th: React.CSSProperties = { textAlign: 'left', fontSize: 12, fontWeight: 700, color: T.inkSoft, padding: '8px 10px', borderBottom: `1px solid ${T.hair}`, whiteSpace: 'nowrap' };
+  const td: React.CSSProperties = { padding: '10px', borderBottom: `1px solid ${T.hair}`, verticalAlign: 'middle', fontSize: 14, color: T.ink };
+  const pill = (bg: string, fg: string): React.CSSProperties => ({ display: 'inline-block', padding: '3px 10px', borderRadius: 999, background: bg, color: fg, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' });
+  const roomBadge = (bg: string, fg: string): React.CSSProperties => ({ display: 'inline-block', minWidth: 48, textAlign: 'center', padding: '6px 8px', borderRadius: 8, background: bg, color: fg, fontWeight: 800 });
+  const cellActions: React.CSSProperties = { display: 'flex', gap: 6, flexWrap: 'wrap' };
+
+  // ปุ่มสลับ "เปลี่ยนผ้า (จ่ายแล้ว)" — ใช้ทั้งแถวรอบประจำสัปดาห์และงานพิเศษ
+  const linenCell = (c: Item, date: string) => (
+    <button className="press focus-ring" disabled={!!busy} aria-pressed={c.linen} title={t('wc_linen')}
+      onClick={() => flag('linen', c.room, date, !c.linen)}
+      style={{ ...btn, minHeight: 40, padding: '6px 10px', background: c.linen ? T.sageTint : '#fff', color: c.linen ? T.sage : T.inkSoft, borderColor: c.linen ? T.sage : T.hair }}>
+      {busy === `linen:${c.room}:${date}` ? Spin : (c.linen ? t('wc_yes') : t('wc_no'))}
+    </button>
+  );
+  const guestCell = (c: Item, showMeta: boolean) => (
+    <>
+      <div style={{ fontWeight: 700 }}>{c.guest === '—' ? t('wc_extra_vacant') : c.guest}</div>
+      {/* มือถือ: คอลัมน์ประเภท/ช่วงพักถูกซ่อน → แสดงรวมไว้ใต้ชื่อ */}
+      {showMeta && <div className="md:hidden" style={{ fontSize: 12, color: T.inkSoft }}>{[c.type, c.guest === '—' ? '' : c.guests, c.checkIn ? `${c.checkIn} → ${c.checkOut}` : ''].filter(Boolean).join(' · ')}</div>}
+    </>
+  );
 
   return (
-    <div className="p-4 md:p-8 f-thai" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 820 }}>
+    <div className="p-4 md:p-8 f-thai" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 1000 }}>
       <div>
         <div style={{ fontWeight: 800, fontSize: 20, color: T.ink }}>{t('wc_title')}</div>
         <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 4 }}>{t('wc_subtitle')}</div>
@@ -122,113 +142,140 @@ export default function WeeklyCleaning() {
       {err && <div role="alert" style={{ ...card, background: T.wineTint, color: T.wine, fontSize: 14 }}>{t('wc_error')}: {err}</div>}
       {loading && !plan && <div style={{ fontSize: 14, color: T.inkSoft }}>{t('wc_loading')}</div>}
 
-      {plan?.days.map(d => {
-        const isToday = d.date === today;
-        const empty = d.cleans.length === 0 && d.extras.length === 0 && d.skipped.length === 0;
-        return (
-          <div key={d.date} style={{ ...card, borderColor: isToday ? T.brass : T.hair }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <div style={{ fontWeight: 700, fontSize: 16, color: T.ink }}>{dayLabel(d.date)}{isToday ? ` · ${t('wc_today')}` : ''}</div>
-              <div style={{ fontSize: 12, color: T.inkSoft }}>{d.dow === 0 ? t('wc_day_off') : t('wc_count').replace('{n}', String(d.cleans.length))}</div>
-            </div>
+      {plan && (
+        <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 360 }}>
+            <caption style={{ position: 'absolute', left: -9999 }}>{t('wc_title')}</caption>
+            <thead>
+              <tr>
+                <th scope="col" style={th}>{t('wc_col_room')}</th>
+                <th scope="col" style={th} className="hidden md:table-cell">{t('wc_col_type')}</th>
+                <th scope="col" style={th}>{t('wc_col_guest')}</th>
+                <th scope="col" style={th} className="hidden md:table-cell">{t('wc_col_stay')}</th>
+                <th scope="col" style={th}>{t('wc_col_status')}</th>
+                <th scope="col" style={th}>{t('wc_col_linen')}</th>
+                <th scope="col" style={th}>{t('wc_col_actions')}</th>
+              </tr>
+            </thead>
+            {plan.days.map(d => {
+              const isToday = d.date === today;
+              const empty = d.cleans.length === 0 && d.extras.length === 0 && d.skipped.length === 0;
+              return (
+                <tbody key={d.date}>
+                  <tr>
+                    <th colSpan={COLS} scope="colgroup" style={{ textAlign: 'left', padding: '10px', background: isToday ? T.brassPale : T.paper, color: T.ink, fontSize: 14, borderTop: `2px solid ${isToday ? T.brass : T.hair}`, borderBottom: `1px solid ${T.hair}` }}>
+                      {dayLabel(d.date)}{isToday ? ` · ${t('wc_today')}` : ''}
+                      <span style={{ fontWeight: 400, fontSize: 12, color: T.inkSoft, marginLeft: 8 }}>{d.dow === 0 ? t('wc_day_off') : t('wc_count').replace('{n}', String(d.cleans.length))}</span>
+                    </th>
+                  </tr>
 
-            {d.dow !== 0 && empty && <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 8 }}>{t('wc_none')}</div>}
+                  {d.dow !== 0 && empty && (
+                    <tr><td colSpan={COLS} style={{ ...td, color: T.inkSoft, fontSize: 13 }}>{t('wc_none')}</td></tr>
+                  )}
 
-            {d.cleans.map(c => (
-              <div key={c.room} style={rowBox(T.paper)}>
-                <div style={badge(T.navy, T.brass)}>{c.room}</div>
-                <div style={{ flex: 1, minWidth: 150 }}>
-                  <div style={{ fontWeight: 700, color: T.ink }}>{c.guest}</div>
-                  <div style={{ fontSize: 12, color: T.inkSoft }}>{[c.type, c.guests, `${c.checkIn} → ${c.checkOut}`].filter(Boolean).join(' · ')}</div>
-                </div>
-                <div style={actions}>
-                  <button className="press focus-ring" disabled={!!busy} aria-pressed={c.linen}
-                    onClick={() => flag('linen', c.room, d.date, !c.linen)}
-                    style={{ ...btn, background: c.linen ? T.sageTint : '#fff', color: c.linen ? T.sage : T.ink, borderColor: c.linen ? T.sage : T.hair }}>
-                    {busy === `linen:${c.room}:${d.date}` ? Spin : <Shirt size={14} />}{c.linen ? t('wc_linen_on') : t('wc_linen')}
-                  </button>
-                  <button className="press focus-ring" disabled={!!busy} onClick={() => trySkip(c.room, d.date)} style={{ ...btn, color: T.wine }}>
-                    {busy === `skip:${c.room}:${d.date}` ? Spin : <Ban size={14} />}{t('wc_skip')}
-                  </button>
-                  <button className="press focus-ring" disabled={!!busy} aria-expanded={rowExtra === `${c.room}:${d.date}`}
-                    onClick={() => { const k = `${c.room}:${d.date}`; setRowExtra(rowExtra === k ? '' : k); setRowExtraDate(addDays(today, 1)); }}
-                    style={{ ...btn, color: T.brassDeep }}>
-                    <BrushCleaning size={14} />{t('wc_extra_row')}
-                  </button>
-                </div>
-                {rowExtra === `${c.room}:${d.date}` && (
-                  <div style={{ width: '100%', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <label style={{ fontSize: 13, color: T.inkSoft }} htmlFor={`xd-${c.room}-${d.date}`}>{t('wc_extra_date').replace('{room}', c.room)}</label>
-                    <input id={`xd-${c.room}-${d.date}`} type="date" min={today} value={rowExtraDate} onChange={e => setRowExtraDate(e.target.value)} style={{ ...field, flex: 1, minWidth: 150 }} />
-                    <button className="press focus-ring" disabled={!!busy || !rowExtraDate || rowExtraDate < today} onClick={() => tryRowExtra(c.room)} style={{ ...btn, background: T.navy, color: '#fff', borderColor: T.navy }}>
-                      {busy.startsWith('extra:') ? Spin : <Sparkles size={14} />}{t('wc_extra_confirm')}
-                    </button>
-                    <div style={{ width: '100%', fontSize: 12, color: T.inkSoft }}>{t('wc_extra_hint')}</div>
-                  </div>
-                )}
-              </div>
-            ))}
+                  {d.cleans.map(c => {
+                    const k = `${c.room}:${d.date}`;
+                    return [
+                      <tr key={'c' + c.room}>
+                        <td style={td}><span style={roomBadge(T.navy, T.brass)}>{c.room}</span></td>
+                        <td style={td} className="hidden md:table-cell">{c.type}</td>
+                        <td style={td}>{guestCell(c, true)}</td>
+                        <td style={{ ...td, fontSize: 13 }} className="hidden md:table-cell">{c.guests} · {c.checkIn} → {c.checkOut}</td>
+                        <td style={td}><span style={pill(T.navy, '#fff')}>{t('wc_st_weekly')}</span></td>
+                        <td style={td}>{linenCell(c, d.date)}</td>
+                        <td style={td}>
+                          <div style={cellActions}>
+                            <button className="press focus-ring" disabled={!!busy} onClick={() => trySkip(c.room, d.date)} style={{ ...btn, minHeight: 40, padding: '6px 10px', color: T.wine }}>
+                              {busy === `skip:${c.room}:${d.date}` ? Spin : <Ban size={14} />}{t('wc_skip')}
+                            </button>
+                            <button className="press focus-ring" disabled={!!busy} aria-expanded={rowExtra === k}
+                              onClick={() => { setRowExtra(rowExtra === k ? '' : k); setRowExtraDate(addDays(today, 1)); }}
+                              style={{ ...btn, minHeight: 40, padding: '6px 10px', color: T.brassDeep }}>
+                              <BrushCleaning size={14} />{t('wc_extra_row')}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>,
+                      rowExtra === k && (
+                        <tr key={'cx' + c.room}>
+                          <td colSpan={COLS} style={{ ...td, background: T.brassPale }}>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                              <label style={{ fontSize: 13, color: T.inkSoft }} htmlFor={`xd-${c.room}-${d.date}`}>{t('wc_extra_date').replace('{room}', c.room)}</label>
+                              <input id={`xd-${c.room}-${d.date}`} type="date" min={today} value={rowExtraDate} onChange={e => setRowExtraDate(e.target.value)} style={{ ...field, minWidth: 150 }} />
+                              <button className="press focus-ring" disabled={!!busy || !rowExtraDate || rowExtraDate < today} onClick={() => tryRowExtra(c.room)} style={{ ...btn, background: T.navy, color: '#fff', borderColor: T.navy }}>
+                                {busy.startsWith('extra:') ? Spin : <Sparkles size={14} />}{t('wc_extra_confirm')}
+                              </button>
+                              <span style={{ fontSize: 12, color: T.inkSoft }}>{t('wc_extra_hint')}</span>
+                            </div>
+                          </td>
+                        </tr>
+                      ),
+                    ];
+                  })}
 
-            {d.extras.length > 0 && (
-              <div style={{ fontSize: 12, fontWeight: 700, color: T.brassDeep, marginTop: 14 }}>🧽 {t('wc_extra_title')}</div>
-            )}
-            {d.extras.map(c => (
-              <div key={'x' + c.room} style={rowBox(T.brassPale)}>
-                <div style={badge(T.brassDeep, '#fff')}>{c.room}</div>
-                <div style={{ flex: 1, minWidth: 150 }}>
-                  <div style={{ fontWeight: 700, color: T.ink }}>{c.guest === '—' ? t('wc_extra_vacant') : c.guest}</div>
-                  <div style={{ fontSize: 12, color: T.inkSoft }}>{[c.type, c.guest === '—' ? '' : c.guests].filter(Boolean).join(' · ')}</div>
-                </div>
-                <div style={actions}>
-                  <button className="press focus-ring" disabled={!!busy} aria-pressed={c.linen}
-                    onClick={() => flag('linen', c.room, d.date, !c.linen)}
-                    style={{ ...btn, background: c.linen ? T.sageTint : '#fff', color: c.linen ? T.sage : T.ink, borderColor: c.linen ? T.sage : T.hair }}>
-                    {busy === `linen:${c.room}:${d.date}` ? Spin : <Shirt size={14} />}{c.linen ? t('wc_linen_on') : t('wc_linen')}
-                  </button>
-                  <button className="press focus-ring" disabled={!!busy} onClick={() => flag('extra', c.room, d.date, false)} style={btn}>
-                    {busy === `extra:${c.room}:${d.date}` ? Spin : <X size={14} />}{t('wc_extra_remove')}
-                  </button>
-                </div>
-              </div>
-            ))}
+                  {d.extras.map(c => (
+                    <tr key={'x' + c.room} style={{ background: T.brassPale }}>
+                      <td style={td}><span style={roomBadge(T.brassDeep, '#fff')}>{c.room}</span></td>
+                      <td style={td} className="hidden md:table-cell">{c.type}</td>
+                      <td style={td}>{guestCell(c, true)}</td>
+                      <td style={{ ...td, fontSize: 13 }} className="hidden md:table-cell">{c.checkIn ? `${c.guests} · ${c.checkIn} → ${c.checkOut}` : '—'}</td>
+                      <td style={td}><span style={pill(T.brassDeep, '#fff')}>{t('wc_st_extra')}</span></td>
+                      <td style={td}>{linenCell(c, d.date)}</td>
+                      <td style={td}>
+                        <button className="press focus-ring" disabled={!!busy} onClick={() => flag('extra', c.room, d.date, false)} style={{ ...btn, minHeight: 40, padding: '6px 10px' }}>
+                          {busy === `extra:${c.room}:${d.date}` ? Spin : <X size={14} />}{t('wc_extra_remove')}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
 
-            {d.skipped.map(c => (
-              <div key={'s' + c.room} style={rowBox(T.wineTint)}>
-                <div style={badge(T.wine, '#fff')}>{c.room}</div>
-                <div style={{ flex: 1, minWidth: 150 }}>
-                  <div style={{ fontWeight: 700, color: T.ink }}>{c.guest}</div>
-                  <div style={{ fontSize: 12, color: T.wine }}>{c.reason === 'guest_skip' ? t('wc_skipped_guest') : t('wc_skipped_overflow')}</div>
-                </div>
-                {c.reason === 'guest_skip' && (
-                  <button className="press focus-ring" disabled={!!busy} onClick={() => flag('skip', c.room, d.date, false)} style={btn}>
-                    {busy === `skip:${c.room}:${d.date}` ? Spin : <Undo2 size={14} />}{t('wc_unskip')}
-                  </button>
-                )}
-              </div>
-            ))}
+                  {d.skipped.map(c => (
+                    <tr key={'s' + c.room} style={{ background: T.wineTint }}>
+                      <td style={td}><span style={roomBadge(T.wine, '#fff')}>{c.room}</span></td>
+                      <td style={td} className="hidden md:table-cell">{c.type}</td>
+                      <td style={td}>{guestCell(c, false)}</td>
+                      <td style={{ ...td, fontSize: 13 }} className="hidden md:table-cell">{c.checkIn} → {c.checkOut}</td>
+                      <td style={td}><span style={pill(T.wine, '#fff')}>{c.reason === 'guest_skip' ? t('wc_st_skip') : t('wc_st_overflow')}</span></td>
+                      <td style={td}>—</td>
+                      <td style={td}>
+                        {c.reason === 'guest_skip' && (
+                          <button className="press focus-ring" disabled={!!busy} onClick={() => flag('skip', c.room, d.date, false)} style={{ ...btn, minHeight: 40, padding: '6px 10px' }}>
+                            {busy === `skip:${c.room}:${d.date}` ? Spin : <Undo2 size={14} />}{t('wc_unskip')}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
 
-            {addFor === d.date ? (
-              <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontSize: 12, color: T.inkSoft }}>{t('wc_extra_hint')}</div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <select aria-label={t('wc_extra_pick')} value={addRoom} onChange={e => setAddRoom(e.target.value)} style={{ ...field, flex: 1, minWidth: 160 }}>
-                    <option value="">{t('wc_extra_pick')}</option>
-                    {plan.rooms.filter(r => !d.extras.some(x => x.room === r.room)).map(r => <option key={r.room} value={r.room}>{r.room} · {r.type}</option>)}
-                  </select>
-                  <button className="press focus-ring" disabled={!addRoom || !!busy} onClick={() => tryAddExtra(d)} style={{ ...btn, background: T.navy, color: '#fff', borderColor: T.navy }}>
-                    {busy.startsWith('extra:') ? Spin : <Sparkles size={14} />}{t('wc_extra_confirm')}
-                  </button>
-                  <button className="press focus-ring" onClick={() => { setAddFor(''); setAddRoom(''); }} style={btn}>{t('wc_extra_cancel')}</button>
-                </div>
-              </div>
-            ) : (
-              <button className="press focus-ring" onClick={() => { setAddFor(d.date); setAddRoom(''); }} style={{ ...btn, marginTop: 12, width: '100%' }}>
-                {t('wc_extra_add_other')}
-              </button>
-            )}
-          </div>
-        );
-      })}
+                  <tr>
+                    <td colSpan={COLS} style={{ ...td, background: '#fff' }}>
+                      {addFor === d.date ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ fontSize: 12, color: T.inkSoft }}>{t('wc_extra_hint')}</div>
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <select aria-label={t('wc_extra_pick')} value={addRoom} onChange={e => setAddRoom(e.target.value)} style={{ ...field, flex: 1, minWidth: 160 }}>
+                              <option value="">{t('wc_extra_pick')}</option>
+                              {plan.rooms.filter(r => !d.extras.some(x => x.room === r.room)).map(r => <option key={r.room} value={r.room}>{r.room} · {r.type}</option>)}
+                            </select>
+                            <button className="press focus-ring" disabled={!addRoom || !!busy} onClick={() => tryAddExtra(d)} style={{ ...btn, background: T.navy, color: '#fff', borderColor: T.navy }}>
+                              {busy.startsWith('extra:') ? Spin : <Sparkles size={14} />}{t('wc_extra_confirm')}
+                            </button>
+                            <button className="press focus-ring" onClick={() => { setAddFor(''); setAddRoom(''); }} style={btn}>{t('wc_extra_cancel')}</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button className="press focus-ring" onClick={() => { setAddFor(d.date); setAddRoom(''); }} style={{ ...btn, minHeight: 40, fontSize: 13 }}>
+                          {t('wc_extra_add_other')}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
       <div style={{ fontSize: 12, color: T.inkSoft }}>{t('wc_footer')}</div>
     </div>
   );
