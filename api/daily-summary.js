@@ -27,9 +27,11 @@ export default async function handler(req, res) {
   const auth = String(req.headers.authorization || '');
   const user = verifyToken(auth.startsWith('Bearer ') ? auth.slice(7) : '', SECRET);
   if (!user) { res.status(401).json({ ok: false, error: 'unauthorized' }); return; }
-  if (user.role !== 'admin') { res.status(403).json({ ok: false, error: 'forbidden' }); return; }
 
   const action = String((req.query && req.query.action) || '');
+  // หน้า "ทำความสะอาดรายสัปดาห์" (weekly-*) ใช้ได้ทั้ง admin และ employee · action อื่น (ตั้งค่า/ส่งสรุปประจำวัน) เฉพาะ admin
+  const isWeekly = action === 'weekly-plan' || action === 'weekly-flag';
+  if (user.role !== 'admin' && !(isWeekly && user.role === 'employee')) { res.status(403).json({ ok: false, error: 'forbidden' }); return; }
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   body = body && typeof body === 'object' ? body : {};

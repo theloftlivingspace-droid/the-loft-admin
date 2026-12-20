@@ -741,6 +741,8 @@ export default function AdminDailyDashboard() {
   // view-only Stock. Everything else (Repair, Dashboard, Accounting, Revenue,
   // Performance, Users) is closed off.
   const isFrontdesk = currentUser?.role === 'frontdesk';
+  // employee — ใช้หน้า "ทำความสะอาดรายสัปดาห์" (ข้ามรอบ/เปลี่ยนผ้า/ทำความสะอาดพิเศษ) ได้ด้วย
+  const isEmployee = currentUser?.role === 'employee';
 
   // Mobile bottom-nav tab list, shared between the click handler and the
   // swipe-to-select touch handler below.
@@ -797,6 +799,7 @@ export default function AdminDailyDashboard() {
     ...(isAdmin ? [{ key: 'todo' as const, Icon: ClipboardList, label: t('tab_booking'), badge: notifBooking + notifInvoice }] : []),
     ...(isAdmin ? [{ key: 'revenue' as const, Icon: TrendingUp, label: t('tab_revenue') }] : []),
     ...((isAdmin || isMaintenance) ? [{ key: 'repair' as const, Icon: Wrench, label: t('tab_repair') }] : []),
+    ...((isAdmin || isEmployee) ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
     ...(isAdmin ? [{ key: 'users' as const, Icon: Users2, label: t('adm_tab_users') }] : []),
   ];
   const deskAll = [...deskMain, ...deskManage];
@@ -1432,7 +1435,7 @@ export default function AdminDailyDashboard() {
               ...(isAdmin ? [{ key: 'revenue' as const, Icon: TrendingUp, label: t('tab_revenue') }] : []),
               ...((isAdmin || isMaintenance) ? [{ key: 'repair' as const, Icon: Wrench, label: t('tab_repair') }] : []),
               ...(isAdmin ? [{ key: 'summary' as const, Icon: BellRing, label: t('tab_summary') }] : []),
-              ...(isAdmin ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
+              ...((isAdmin || isEmployee) ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
               ...((isAdmin || isFrontdesk) ? [{ key: 'ai' as const, Icon: Sparkles, label: t('tab_ai') }] : []),
               ...(isAdmin ? [{ key: 'users' as const, Icon: Users2, label: t('adm_tab_users') }] : []),
             ]).map(s => (
@@ -1565,7 +1568,7 @@ export default function AdminDailyDashboard() {
         {isAdmin && adminTab === 'summary' && (
           <DailySummary />
         )}
-        {isAdmin && adminTab === 'weekly' && (
+        {(isAdmin || isEmployee) && adminTab === 'weekly' && (
           <WeeklyCleaning />
         )}
         {(isAdmin || isFrontdesk) && adminTab === 'ai' && (
