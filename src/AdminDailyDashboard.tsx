@@ -267,8 +267,8 @@ export default function AdminDailyDashboard() {
   // parking, etc. "etc" groups everything else (daily dashboard home,
   // booking/invoice, revenue summary, user management) behind a secondary
   // (labeled) sub-menu, since those pages don't need top-level real estate.
-  const mainSection: 'checkinout' | 'stock' | 'parking' | 'calendar' | 'performance' | 'etc' =
-    (adminTab === 'checkinout' || adminTab === 'stock' || adminTab === 'parking' || adminTab === 'calendar' || adminTab === 'performance') ? adminTab : 'etc';
+  const mainSection: 'checkinout' | 'stock' | 'parking' | 'calendar' | 'performance' | 'weekly' | 'etc' =
+    (adminTab === 'checkinout' || adminTab === 'stock' || adminTab === 'parking' || adminTab === 'calendar' || adminTab === 'performance' || adminTab === 'weekly') ? adminTab : 'etc';
 
   // ── Pull-to-refresh (mobile only) — wired to whichever tab has a manual
   // refresh button (Check-in/out, Booking/Invoice To-Do). Other tabs ignore it.
@@ -760,6 +760,7 @@ export default function AdminDailyDashboard() {
     { key: 'calendar' as const,   Icon: CalendarDays,   label: t('tab_calendar') },
     { key: 'stock' as const,      Icon: Package,        label: t('tab_stock') },
     { key: 'parking' as const,    Icon: Car,            label: t('tab_parking') },
+    ...((isAdmin || isEmployee) ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
     ...(isAdmin ? [{ key: 'performance' as const, Icon: BarChart3, label: t('tab_performance') }] : []),
     { key: 'etc' as const,        Icon: MoreHorizontal, label: t('tab_etc') },
   ]);
@@ -792,6 +793,7 @@ export default function AdminDailyDashboard() {
     { key: 'calendar', Icon: CalendarDays, label: t('tab_calendar') },
     { key: 'stock',    Icon: Package,      label: t('tab_stock'), badge: notifLowStock },
     { key: 'parking',  Icon: Car,          label: t('tab_parking') },
+    ...((isAdmin || isEmployee) ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
     ...(isAdmin ? [{ key: 'performance' as const, Icon: BarChart3, label: t('tab_performance') }] : []),
   ];
   const deskManage: DeskItem[] = isFrontdesk ? [] : [
@@ -799,7 +801,6 @@ export default function AdminDailyDashboard() {
     ...(isAdmin ? [{ key: 'todo' as const, Icon: ClipboardList, label: t('tab_booking'), badge: notifBooking + notifInvoice }] : []),
     ...(isAdmin ? [{ key: 'revenue' as const, Icon: TrendingUp, label: t('tab_revenue') }] : []),
     ...((isAdmin || isMaintenance) ? [{ key: 'repair' as const, Icon: Wrench, label: t('tab_repair') }] : []),
-    ...((isAdmin || isEmployee) ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
     ...(isAdmin ? [{ key: 'users' as const, Icon: Users2, label: t('adm_tab_users') }] : []),
   ];
   const deskAll = [...deskMain, ...deskManage];
@@ -927,6 +928,7 @@ export default function AdminDailyDashboard() {
                 { key: 'calendar' as const,   Icon: CalendarDays,   label: t('tab_calendar') },
                 { key: 'stock' as const,      Icon: Package,        label: t('tab_stock') },
                 { key: 'parking' as const,    Icon: Car,            label: t('tab_parking') },
+                ...((isAdmin || isEmployee) ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
                 ...(isAdmin ? [{ key: 'performance' as const, Icon: BarChart3, label: t('tab_performance') }] : []),
                 { key: 'etc' as const,        Icon: MoreHorizontal, label: t('tab_etc') },
               ]).map(m => (
@@ -1417,9 +1419,9 @@ export default function AdminDailyDashboard() {
             <button key={m.key} aria-label={m.label} data-navkey={m.key}
               onClick={() => { selectMobileTab(m.key); scrollToTop(); }}
               className="press focus-ring flex items-center justify-center"
-              style={{ width: 46, height: 46 }}>
+              style={{ width: mobileNavItems.length > 6 ? 42 : 46, height: 46 }}>
               <div className="flex items-center justify-center rounded-full transition-all"
-                style={{ width: 40, height: 40, background: mainSection === m.key ? T.navy : 'transparent' }}>
+                style={{ width: mobileNavItems.length > 6 ? 38 : 40, height: mobileNavItems.length > 6 ? 38 : 40, background: mainSection === m.key ? T.navy : 'transparent' }}>
                 <m.Icon size={21} color={mainSection === m.key ? '#fff' : '#8A8570'} strokeWidth={mainSection === m.key ? 2.3 : 1.8} />
               </div>
             </button>
@@ -1435,7 +1437,6 @@ export default function AdminDailyDashboard() {
               ...(isAdmin ? [{ key: 'revenue' as const, Icon: TrendingUp, label: t('tab_revenue') }] : []),
               ...((isAdmin || isMaintenance) ? [{ key: 'repair' as const, Icon: Wrench, label: t('tab_repair') }] : []),
               ...(isAdmin ? [{ key: 'summary' as const, Icon: BellRing, label: t('tab_summary') }] : []),
-              ...((isAdmin || isEmployee) ? [{ key: 'weekly' as const, Icon: BrushCleaning, label: t('tab_weekly') }] : []),
               ...((isAdmin || isFrontdesk) ? [{ key: 'ai' as const, Icon: Sparkles, label: t('tab_ai') }] : []),
               ...(isAdmin ? [{ key: 'users' as const, Icon: Users2, label: t('adm_tab_users') }] : []),
             ]).map(s => (

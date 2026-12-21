@@ -24,7 +24,7 @@ const DICT: Record<string, { th: string; en: string }> = {
   tab_parking:          { th: 'ที่จอดรถ', en: 'Parking' },
   tab_etc:              { th: 'อื่นๆ', en: 'Etc' },
   tab_summary:          { th: 'สรุปประจำวัน', en: 'Daily summary' },
-  tab_weekly:           { th: 'ทำความสะอาดรายสัปดาห์', en: 'Weekly cleaning' },
+  tab_weekly:           { th: 'แม่บ้าน', en: 'Maid' },
   wc_title:             { th: 'ทำความสะอาดรายสัปดาห์ (ผู้เช่ารายเดือน)', en: 'Weekly cleaning (monthly guests)' },
   wc_server_off:        { th: 'ฟีเจอร์นี้ปิดอยู่ที่บอท (WEEKLY_CLEANING_ENABLED) — ดูแผนได้ แต่รายงานแม่บ้านจะยังไม่รวมรอบนี้', en: 'This feature is switched off on the bot (WEEKLY_CLEANING_ENABLED) — you can view the plan, but the housekeeping report will not include these rounds yet' },
   wc_prev:              { th: 'สัปดาห์ก่อน', en: 'Previous' },
