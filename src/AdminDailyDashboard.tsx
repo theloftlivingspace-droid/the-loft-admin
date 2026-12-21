@@ -8,7 +8,7 @@ import PerformanceDashboard from './PerformanceDashboard';
 import CalendarView from './CalendarView';
 import RepairList from './RepairList';
 import DailySummary from './DailySummary';
-import WeeklyCleaning from './WeeklyCleaning';
+import MaidPage from './MaidPage';
 import AiAssistant from './AiAssistant';
 import { useLang } from './LanguageContext';
 import { setAuthToken } from './auth';
@@ -1570,7 +1570,7 @@ export default function AdminDailyDashboard() {
           <DailySummary />
         )}
         {(isAdmin || isEmployee) && adminTab === 'weekly' && (
-          <WeeklyCleaning />
+          <MaidPage />
         )}
         {(isAdmin || isFrontdesk) && adminTab === 'ai' && (
           <div className="p-4 md:p-8"><AiAssistant isAdmin={isAdmin} /></div>
