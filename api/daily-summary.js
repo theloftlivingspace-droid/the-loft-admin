@@ -9,6 +9,7 @@
 //
 // รวมหน้า "ทำความสะอาดรายสัปดาห์" (ผู้เช่ารายเดือน) ไว้ที่นี่ด้วย เพราะแผน Vercel Hobby จำกัด 12 Serverless Functions — เพิ่มไฟล์ใหม่ไม่ได้
 // GET /api/daily-summary?action=weekly-plan&from=YYYY-MM-DD&days=7
+// GET /api/daily-summary?action=meter-stays  ·  PUT /api/daily-summary?action=meter-reading  (ค่าไฟรายเดือน — เลขมิเตอร์; admin + employee)
 // PUT /api/daily-summary?action=weekly-flag   body: { kind:'skip'|'linen'|'extra', room:'204', date:'YYYY-MM-DD', on:boolean }
 import { verifyToken } from '../lib/session.js';
 
@@ -30,7 +31,7 @@ export default async function handler(req, res) {
 
   const action = String((req.query && req.query.action) || '');
   // หน้า "ทำความสะอาดรายสัปดาห์" (weekly-*) ใช้ได้ทั้ง admin และ employee · action อื่น (ตั้งค่า/ส่งสรุปประจำวัน) เฉพาะ admin
-  const isWeekly = action === 'weekly-plan' || action === 'weekly-flag';
+  const isWeekly = action === 'weekly-plan' || action === 'weekly-flag' || action === 'meter-stays' || action === 'meter-reading';
   if (user.role !== 'admin' && !(isWeekly && user.role === 'employee')) { res.status(403).json({ ok: false, error: 'forbidden' }); return; }
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -64,6 +65,23 @@ export default async function handler(req, res) {
     if (!kind || !/^\d{3}$/.test(room) || !ISO.test(date)) { res.status(400).json({ ok: false, error: 'bad_request' }); return; }
     path = '/api/weekly-cleaning/flag'; method = 'PUT';
     payload = { kind, room, date, on: body.on !== false };            // ส่งเฉพาะฟิลด์ที่รู้จัก (บอทตรวจซ้ำอีกชั้น)
+  }
+  else if (action === 'meter-stays' && req.method === 'GET') {
+    path = '/api/meter/stays'; method = 'GET';
+  }
+  else if (action === 'meter-reading' && req.method === 'PUT') {
+    const op = ['add', 'remove', 'billed'].includes(body.op) ? body.op : '';
+    const type = ['checkin', 'month', 'checkout'].includes(body.type) ? body.type : '';
+    const room = String(body.room || ''), checkIn = String(body.checkIn || ''), date = String(body.date || '');
+    if (!op || !type || !/^\d{3}$/.test(room) || !ISO.test(checkIn) || !ISO.test(date)) { res.status(400).json({ ok: false, error: 'bad_request' }); return; }
+    payload = { op, room, checkIn, type, date };
+    if (op === 'add') {
+      const value = Number(body.value);
+      if (!Number.isInteger(value) || value < 0 || value > 9999999) { res.status(400).json({ ok: false, error: 'bad_value' }); return; }
+      payload.value = value;
+    }
+    if (op === 'billed') payload.billed = body.billed !== false;
+    path = '/api/meter/reading'; method = 'PUT';
   }
   else { res.status(400).json({ ok: false, error: 'bad_request' }); return; }
 
