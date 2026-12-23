@@ -11,6 +11,7 @@
 // GET /api/daily-summary?action=weekly-plan&from=YYYY-MM-DD&days=7
 // GET /api/daily-summary?action=meter-stays  ·  PUT /api/daily-summary?action=meter-reading  (ค่าไฟรายเดือน — เลขมิเตอร์; admin + employee)
 // GET /api/daily-summary?action=meter-photo&room&checkIn&type&date  (รูปมิเตอร์; อัปโหลดใช้ meter-reading op=photo)
+// POST /api/daily-summary?action=meter-read   body: { image }  (AI อ่านเลขจากรูป ไม่บันทึก)
 // PUT /api/daily-summary?action=weekly-flag   body: { kind:'skip'|'linen'|'extra', room:'204', date:'YYYY-MM-DD', on:boolean }
 import { verifyToken } from '../lib/session.js';
 
@@ -32,7 +33,7 @@ export default async function handler(req, res) {
 
   const action = String((req.query && req.query.action) || '');
   // หน้า "ทำความสะอาดรายสัปดาห์" (weekly-*) ใช้ได้ทั้ง admin และ employee · action อื่น (ตั้งค่า/ส่งสรุปประจำวัน) เฉพาะ admin
-  const isWeekly = action === 'weekly-plan' || action === 'weekly-flag' || action === 'meter-stays' || action === 'meter-reading' || action === 'meter-photo';
+  const isWeekly = action === 'weekly-plan' || action === 'weekly-flag' || action === 'meter-stays' || action === 'meter-reading' || action === 'meter-photo' || action === 'meter-read';
   if (user.role !== 'admin' && !(isWeekly && user.role === 'employee')) { res.status(403).json({ ok: false, error: 'forbidden' }); return; }
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -69,6 +70,10 @@ export default async function handler(req, res) {
   }
   else if (action === 'meter-stays' && req.method === 'GET') {
     path = '/api/meter/stays'; method = 'GET';
+  }
+  else if (action === 'meter-read' && req.method === 'POST') {
+    if (typeof body.image !== 'string' || body.image.length > 800000) { res.status(400).json({ ok: false, error: 'bad_image' }); return; }
+    path = '/api/meter/read'; method = 'POST'; payload = { image: body.image };
   }
   else if (action === 'meter-photo' && req.method === 'GET') {
     const q = req.query || {};
