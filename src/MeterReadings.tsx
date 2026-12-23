@@ -92,13 +92,6 @@ export default function MeterReadings() {
   const errText = (code: string) => code === 'lower_than_previous' ? t('mt_err_lower') : code === 'photo_not_found' ? t('mt_err_photo') : code;
   const [viewer, setViewer] = useState('');
 
-  const upload = async (key: string, body: Record<string, unknown>, file?: File) => {
-    if (!file) return;
-    setBusy(key); setErr('');
-    try { await call('meter-reading', { method: 'PUT', body: { ...body, op: 'photo', image: await shrinkPhoto(file) } }); reload(); }
-    catch (e) { setErr((e as Error).message); }
-    finally { setBusy(''); }
-  };
   // ถ่ายก่อน → AI อ่านเลขมาเติมในช่อง (ยังไม่บันทึกจนกว่าจะกดบันทึก)
   const scan = async (k: string, base: Form, file?: File) => {
     if (!file) return;
@@ -176,12 +169,6 @@ export default function MeterReadings() {
                           {busy === `vw:${k}:${r.type}:${r.date}` ? Spin : <ImageIcon size={14} />}
                         </button>
                       )}
-                      <label className="press focus-ring" aria-label={t('mt_take_photo')} style={{ ...btn, minHeight: 40, padding: '6px 10px', background: r.photo ? '#fff' : T.navy, color: r.photo ? T.ink : '#fff', opacity: busy ? 0.6 : 1 }}>
-                        {busy === `ph:${k}:${r.type}:${r.date}` ? Spin : <Camera size={14} />}
-                        {!r.photo && t('mt_take_photo')}
-                        <input type="file" accept="image/*" capture="environment" hidden disabled={!!busy}
-                          onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; upload(`ph:${k}:${r.type}:${r.date}`, { room: s.room, checkIn: s.checkIn, type: r.type, date: r.date }, file); }} />
-                      </label>
                       <button className="press focus-ring" aria-label={t('mt_remove')} disabled={!!busy}
                         onClick={() => { if (window.confirm(t('mt_confirm_remove'))) act(`rm:${k}:${r.type}:${r.date}`, { op: 'remove', room: s.room, checkIn: s.checkIn, type: r.type, date: r.date }); }}
                         style={{ ...btn, minHeight: 40, padding: '6px 10px', color: T.wine }}>
@@ -217,7 +204,7 @@ export default function MeterReadings() {
             })}
 
             <label className="press focus-ring" style={{ ...btn, marginTop: 12, width: '100%', background: T.brassPale, fontWeight: 700, opacity: busy ? 0.6 : 1 }}>
-              {busy === `sc:${k}` ? Spin : <Camera size={16} />}{busy === `sc:${k}` ? t('mt_reading') : t('mt_scan')}
+              {busy === `sc:${k}` ? Spin : <Camera size={16} />}{busy === `sc:${k}` ? t('mt_reading') : t('mt_take_photo')}
               <input type="file" accept="image/*" capture="environment" hidden disabled={!!busy}
                 onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; scan(k, f, file); }} />
             </label>
