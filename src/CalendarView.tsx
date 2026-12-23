@@ -212,7 +212,10 @@ export default function CalendarView({ viewDate, onViewDateChange }: CalendarVie
         const co = (row.checkout || '').substring(0, 10);
         if (!ci || !co) continue;
         const nights = diffDays(ci, co);
-        if (nights <= 0) continue; // ยกเลิกล่วงหน้าก่อนถึงวันเช็คอิน (0 คืน) — ไม่มีช่วงให้วาดจริงๆ
+        // Cancelled-in-advance rows (0 nights) have no real span to draw — skip them.
+        // A live same-day stay (check-in = check-out, 0 nights) is real: keep it and
+        // draw it as a one-day bar below.
+        if (nights < 0 || (nights === 0 && isCancelled)) continue;
         list.push({
           roomNum: roomNum(row.room || ''),
           guest: row.guest || '',
@@ -491,8 +494,10 @@ export default function CalendarView({ viewDate, onViewDateChange }: CalendarVie
                           // instead of the checkout leg vanishing and the check-in leg
                           // starting from the far edge.
                           const totalPx = daysCount * cellW;
-                          const sPx = sIdx * cellW + cellW / 2;
-                          const ePx = eIdx * cellW + cellW / 2;
+                          // Same-day (0-night) stays fill the whole day cell instead of collapsing to nothing
+                          const sameDay = s.nights === 0;
+                          const sPx = sameDay ? sIdx * cellW : sIdx * cellW + cellW / 2;
+                          const ePx = sameDay ? sIdx * cellW + cellW : eIdx * cellW + cellW / 2;
                           if (ePx <= 0 || sPx >= totalPx) return null;
                           const clipL = Math.max(0, sPx);
                           const clipR = Math.min(totalPx, ePx);
