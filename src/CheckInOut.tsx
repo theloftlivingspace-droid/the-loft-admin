@@ -1278,6 +1278,38 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
     if (!extendDate || extendDate === oldCheckout) { setExtendError(t('ci_extend_pick_diff_date')); return; }
     setExtendSaving(true);
     setExtendError('');
+    // ส่งเฉพาะการ์ดที่เช็คเอาท์วันนี้ (การ์ดอื่นรอสรุปแม่บ้าน 19:00) · ส่งไม่สำเร็จต้องเตือนบนจอ
+    const notifyMaid = async () => {
+      if (extendStatus !== 'checking-out-today') return;
+      try {
+        const r = await fetch('/api/maid-note', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resId, room, guest, checkin, checkout: extendDate,
+            note: extendLineNote_(oldCheckout, extendDate),
+          }),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      } catch (e) {
+        alert(`⚠️ บันทึกวันแล้ว แต่ส่ง LINE ถึงแม่บ้านไม่สำเร็จ — กรุณาแจ้งเอง (ห้อง ${room}) ${String(e)}`);
+      }
+    };
+    // เปลี่ยนหน้าจอทันที ถ้าบันทึกไม่สำเร็จจะย้อนกลับและเตือน
+    const applyCheckout = (date: string) => {
+      setStays(prev => prev.map(x => x.resId === resId ? { ...x, checkout: date } : x));
+      setAllStaysRaw(prev => prev.map(x => x.resId === resId ? { ...x, checkout: date } : x));
+      const cachedRs = readRoomStatusCache();
+      if (cachedRs) writeRoomStatusCache({ ...cachedRs, stays: cachedRs.stays.map(x => x.resId === resId ? { ...x, checkout: date } : x) });
+    };
+    const fail = (msg: string) => {
+      applyCheckout(oldCheckout);
+      alert(`⚠️ เปลี่ยนวันเช็คเอาท์ห้อง ${room} ไม่สำเร็จ (ยังไม่ได้แจ้งแม่บ้าน)\n${msg}`);
+    };
+    applyCheckout(extendDate);
+    setExtendModal(null);
+    setExtendSaving(false);
+    showToast('⏳ กำลังบันทึก...');
     try {
       // 1. Write new checkout date to Sheet1 (+ Apartmentery sync if possible)
       const r = await fetch(GAS_API, {
@@ -1285,16 +1317,16 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateCheckout', resId, newCheckout: extendDate }),
       });
-      let j: { ok?: boolean; error?: string; conflict?: { guest: string; checkin: string }; apartmenterySynced?: boolean; apartmenteryNote?: string } = {};
+      let j: { ok?: boolean; error?: string; conflict?: { guest: string; checkin: string }; apartmenterySynced?: boolean; apartmenteryQueued?: boolean; apartmenteryNote?: string } = {};
       try { j = await r.json(); } catch { /* non-JSON */ }
       if (!r.ok || j.ok === false) {
         if (j.error === 'conflict' && j.conflict) {
-          setExtendError(`${t('ci_extend_conflict')} — ${j.conflict.guest} (${j.conflict.checkin})`);
+          fail(`${t('ci_extend_conflict')} — ${j.conflict.guest} (${j.conflict.checkin})`);
         } else if (r.status === 504 || /timed out/i.test(j.error || '')) {
           // The proxy gave up waiting, but GAS keeps running and has usually
           // already written the sheet. Resync instead of leaving a stale date
           // that makes a retry fail with "same as current checkout".
-          setExtendError('⏳ เซิร์ฟเวอร์ตอบช้า — อาจบันทึกแล้ว กำลังรีเฟรชข้อมูล...');
+          showToast('⏳ เซิร์ฟเวอร์ตอบช้า — กำลังตรวจสอบว่าบันทึกแล้วหรือยัง...');
           // After resyncing, check whether the new date really landed. If it
           // did, close the modal and confirm; if not, tell the user it's safe
           // to retry. (Apartmentery sync status is unknown on this path —
@@ -1304,60 +1336,32 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
             try { fresh = (await load()) ?? []; } catch { /* load() surfaces its own error */ }
             const saved = fresh.find(x => x.resId === resId)?.checkout === extendDate;
             if (saved) {
-              setExtendModal(m => (m && m.resId === resId ? null : m));
-              setExtendError('');
               showToast(`🗓️ บันทึกวันเช็คเอาท์ใหม่แล้ว (${extendDate}) — ซิงก์ Apartmentery ตามรอบอัตโนมัติ`);
+              await notifyMaid();
             } else {
-              setExtendError('ยังไม่พบวันที่ใหม่ในระบบ — ลองกดบันทึกอีกครั้งได้');
+              fail('ยังไม่พบวันที่ใหม่ในระบบ — ลองแก้อีกครั้ง');
             }
           }, 13000);
         } else {
-          setExtendError(j.error || `HTTP ${r.status}`);
+          fail(j.error || `HTTP ${r.status}`);
         }
-        setExtendSaving(false);
         return;
       }
 
-      // 2. Update local UI immediately (and the stale-while-revalidate cache,
-      //    so a reload doesn't bring the old date back)
-      setStays(prev => prev.map(x => x.resId === resId ? { ...x, checkout: extendDate } : x));
-      setAllStaysRaw(prev => prev.map(x => x.resId === resId ? { ...x, checkout: extendDate } : x));
-      const cachedRs = readRoomStatusCache();
-      if (cachedRs) writeRoomStatusCache({ ...cachedRs, stays: cachedRs.stays.map(x => x.resId === resId ? { ...x, checkout: extendDate } : x) });
-      setExtendModal(null);
-      if (j.apartmenterySynced) {
-        showToast(`🗓️ บันทึกวันเช็คเอาท์ใหม่แล้ว ซิงก์ Apartmentery เรียบร้อย`);
+      // 2. ชีทบันทึกแล้ว → ส่ง LINE (Apartmentery ซิงก์หลังบ้าน)
+      if (j.apartmenteryQueued || j.apartmenterySynced) {
+        showToast(`🗓️ บันทึกวันเช็คเอาท์ใหม่แล้ว`);
       } else {
-        // Surface the *actual* reason instead of a generic "not synced" —
-        // common cases: booking not yet created on apartmentery (next
-        // hourly automation run will pick up the new date automatically),
-        // apartmentery session expired (needs manual re-login), or some
-        // other apartmentery-side error. Translated to plain Thai so it's
-        // actually readable, not the raw GAS debug string. Longer duration
-        // since this is diagnostic text, not a quick confirmation.
         setToast(`🗓️ บันทึกวันเช็คเอาท์ใหม่แล้ว — ${apartmenteryNoteTH_(j.apartmenteryNote)}`);
         setTimeout(() => setToast(''), 6000);
       }
 
-      // 3. Notify maid group via LINE — only for cards checking out today.
-      //    A "checked-in" card extending its stay doesn't need an immediate
-      //    ping; the regular 19:00 daily maid summary already covers it.
-      if (extendStatus === 'checking-out-today') {
-        fetch('/api/maid-note', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            resId, room, guest, checkin, checkout: extendDate,
-            note: extendLineNote_(oldCheckout, extendDate),
-          }),
-        }).catch(() => { /* non-fatal — date is already saved */ });
-      }
+      // 3. Notify maid group via LINE
+      await notifyMaid();
     } catch (e) {
       // Network drop mid-request: the write may still have landed — resync.
-      setExtendError(String(e));
+      showToast(`⚠️ เน็ตขัดข้อง — ตรวจวันเช็คเอาท์และกลุ่มแม่บ้านอีกครั้ง (${String(e)})`);
       setTimeout(() => { load(); }, 8000);
-    } finally {
-      setExtendSaving(false);
     }
   }
 

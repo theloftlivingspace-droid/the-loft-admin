@@ -107,7 +107,8 @@ export default async function handler(req, res) {
       }
     }
 
-    const attemptTimeouts = singleAttempt ? [20000] : [9000, 13000];
+    // POST เขียนชีท + ซิงก์ Apartmentery อาจเกิน 20 วิ → ให้รอถึง 55 วิ
+    const attemptTimeouts = isPost ? [55000] : singleAttempt ? [20000] : [9000, 13000];
     let gasRes;
     let lastErr;
     for (let i = 0; i < attemptTimeouts.length; i++) {
@@ -136,7 +137,7 @@ export default async function handler(req, res) {
   } catch (err) {
     if (err && err.name === 'AbortError') {
       const msg = singleAttempt
-        ? 'GAS backend timed out (no response within 20s).'
+        ? `GAS backend timed out (no response within ${isPost ? 55 : 20}s).`
         : 'GAS backend timed out (no response after 2 attempts, ~22s total).';
       res.status(504).json({ ok: false, error: msg });
     } else {
