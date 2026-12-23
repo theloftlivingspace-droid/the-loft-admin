@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { Camera, Check, ClipboardCopy, Image as ImageIcon, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { T } from './theme';
 import { useLang } from './LanguageContext';
 import { getAuthToken } from './auth';
@@ -8,13 +8,14 @@ import { getAuthToken } from './auth';
 // คุยกับ hotel-line-bot ผ่าน /api/daily-summary?action=meter-* (admin + employee) · ไม่ลงบิลรายแขกใน Apartmentery
 
 type Kind = 'checkin' | 'month' | 'checkout';
-type Reading = { type: Kind; date: string; value: number; billed: boolean };
+type Reading = { type: Kind; date: string; value: number; billed: boolean; photo?: boolean };
 type Segment = { from: string; to: string; fromValue: number; toValue: number; units: number; amount: number; billed: boolean; endType: Kind; ok: boolean; text: string };
 type Stay = { room: string; type: string; guest: string; guests: string; checkIn: string; checkOut: string; readings: Reading[]; segments: Segment[]; today: { type: Kind; done: boolean }[] };
 type Data = { rate: number; today: string; stays: Stay[] };
 
-async function call(action: 'meter-stays' | 'meter-reading', init?: { method?: string; body?: unknown }) {
-  const res = await fetch(`/api/daily-summary?action=${action}`, {
+async function call(action: 'meter-stays' | 'meter-reading' | 'meter-photo', init?: { method?: string; body?: unknown; query?: Record<string, string> }) {
+  const qs = new URLSearchParams({ action, ...init?.query });
+  const res = await fetch(`/api/daily-summary?${qs}`, {
     method: init?.method || 'GET',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
     body: init?.body === undefined ? undefined : JSON.stringify(init.body),
@@ -22,6 +23,35 @@ async function call(action: 'meter-stays' | 'meter-reading', init?: { method?: s
   const data = await res.json().catch(() => ({} as Record<string, unknown>));
   if (!res.ok || data.ok === false || data.error) throw new Error(String(data.error || `HTTP ${res.status}`));
   return data as Record<string, unknown>;
+}
+
+// วันที่-เวลาที่ถ่าย (เวลาไทย) จากไฟล์รูป — รูปจากกล้องจะได้เวลาตอนกดถ่าย
+function stampText(ms: number) {
+  return new Date(ms || Date.now()).toLocaleString('sv-SE', { timeZone: 'Asia/Bangkok' }).slice(0, 16);
+}
+
+// ย่อรูปจากกล้องมือถือให้เหลือด้านยาว 1280px (JPEG) ก่อนส่ง — คืน base64 ไม่มี prefix
+async function shrinkPhoto(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  // ประทับวันที่-เวลามุมขวาล่าง พื้นหลังทึบให้อ่านออกทุกสภาพแสง
+  const text = stampText(file.lastModified);
+  const size = Math.max(14, Math.round(Math.max(canvas.width, canvas.height) / 36));
+  const pad = Math.round(size / 3);
+  ctx.font = `bold ${size}px sans-serif`;
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + pad * 2, h = size + pad * 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(canvas.width - w - pad, canvas.height - h - pad, w, h);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, canvas.width - w, canvas.height - pad - h / 2);
+  return canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
 }
 
 const baht = (n: number) => '฿' + n.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -58,7 +88,22 @@ export default function MeterReadings() {
     catch (e) { setErr((e as Error).message); return false; }
     finally { setBusy(''); }
   };
-  const errText = (code: string) => code === 'lower_than_previous' ? t('mt_err_lower') : code;
+  const errText = (code: string) => code === 'lower_than_previous' ? t('mt_err_lower') : code === 'photo_not_found' ? t('mt_err_photo') : code;
+  const [viewer, setViewer] = useState('');
+
+  const upload = async (key: string, body: Record<string, unknown>, file?: File) => {
+    if (!file) return;
+    setBusy(key); setErr('');
+    try { await call('meter-reading', { method: 'PUT', body: { ...body, op: 'photo', image: await shrinkPhoto(file) } }); reload(); }
+    catch (e) { setErr((e as Error).message); }
+    finally { setBusy(''); }
+  };
+  const view = async (key: string, query: Record<string, string>) => {
+    setBusy(key); setErr('');
+    try { setViewer('data:image/jpeg;base64,' + String((await call('meter-photo', { query })).image)); }
+    catch (e) { setErr((e as Error).message); }
+    finally { setBusy(''); }
+  };
   const typeLabel = (k: Kind) => t(k === 'checkin' ? 'mt_type_checkin' : k === 'month' ? 'mt_type_month' : 'mt_type_checkout');
   const Spin = <Loader2 size={14} className="animate-spin" />;
 
@@ -108,6 +153,18 @@ export default function MeterReadings() {
                       <span style={{ fontWeight: 700, minWidth: 78 }}>{typeLabel(r.type)}</span>
                       <span style={{ color: T.inkSoft, minWidth: 92 }}>{r.date}</span>
                       <span style={{ fontWeight: 800, flex: 1 }}>{r.value.toLocaleString('en-US')}</span>
+                      {r.photo && (
+                        <button className="press focus-ring" aria-label={t('mt_view_photo')} disabled={!!busy} style={{ ...btn, minHeight: 40, padding: '6px 10px', color: T.sage }}
+                          onClick={() => view(`vw:${k}:${r.type}:${r.date}`, { room: s.room, checkIn: s.checkIn, type: r.type, date: r.date })}>
+                          {busy === `vw:${k}:${r.type}:${r.date}` ? Spin : <ImageIcon size={14} />}
+                        </button>
+                      )}
+                      <label className="press focus-ring" aria-label={t('mt_take_photo')} style={{ ...btn, minHeight: 40, padding: '6px 10px', background: r.photo ? '#fff' : T.navy, color: r.photo ? T.ink : '#fff', opacity: busy ? 0.6 : 1 }}>
+                        {busy === `ph:${k}:${r.type}:${r.date}` ? Spin : <Camera size={14} />}
+                        {!r.photo && t('mt_take_photo')}
+                        <input type="file" accept="image/*" capture="environment" hidden disabled={!!busy}
+                          onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; upload(`ph:${k}:${r.type}:${r.date}`, { room: s.room, checkIn: s.checkIn, type: r.type, date: r.date }, file); }} />
+                      </label>
                       <button className="press focus-ring" aria-label={t('mt_remove')} disabled={!!busy}
                         onClick={() => { if (window.confirm(t('mt_confirm_remove'))) act(`rm:${k}:${r.type}:${r.date}`, { op: 'remove', room: s.room, checkIn: s.checkIn, type: r.type, date: r.date }); }}
                         style={{ ...btn, minHeight: 40, padding: '6px 10px', color: T.wine }}>
@@ -158,6 +215,16 @@ export default function MeterReadings() {
         );
       })}
       <div style={{ fontSize: 12, color: T.inkSoft }}>{t('mt_hint')}</div>
+
+      {viewer && (
+        <div role="dialog" aria-modal="true" onClick={() => setViewer('')} style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 }}>
+          <img src={viewer} alt={t('mt_view_photo')} style={{ maxWidth: '100%', maxHeight: '80vh', borderRadius: 10 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <a href={viewer} download="meter.jpg" onClick={e => e.stopPropagation()} style={{ ...btn, textDecoration: 'none' }}>{t('mt_download')}</a>
+            <button style={btn} onClick={() => setViewer('')}>{t('mt_close')}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
