@@ -25,6 +25,11 @@ async function call(action: 'meter-stays' | 'meter-reading' | 'meter-photo', ini
   return data as Record<string, unknown>;
 }
 
+// วันที่-เวลาที่ถ่าย (เวลาไทย) จากไฟล์รูป — รูปจากกล้องจะได้เวลาตอนกดถ่าย
+function stampText(ms: number) {
+  return new Date(ms || Date.now()).toLocaleString('sv-SE', { timeZone: 'Asia/Bangkok' }).slice(0, 16);
+}
+
 // ย่อรูปจากกล้องมือถือให้เหลือด้านยาว 1280px (JPEG) ก่อนส่ง — คืน base64 ไม่มี prefix
 async function shrinkPhoto(file: File): Promise<string> {
   const bmp = await createImageBitmap(file);
@@ -32,8 +37,20 @@ async function shrinkPhoto(file: File): Promise<string> {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bmp.width * scale);
   canvas.height = Math.round(bmp.height * scale);
-  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   bmp.close();
+  // ประทับวันที่-เวลามุมขวาล่าง พื้นหลังทึบให้อ่านออกทุกสภาพแสง
+  const text = stampText(file.lastModified);
+  const size = Math.max(14, Math.round(Math.max(canvas.width, canvas.height) / 36));
+  const pad = Math.round(size / 3);
+  ctx.font = `bold ${size}px sans-serif`;
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + pad * 2, h = size + pad * 2;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(canvas.width - w - pad, canvas.height - h - pad, w, h);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, canvas.width - w, canvas.height - pad - h / 2);
   return canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
 }
 
