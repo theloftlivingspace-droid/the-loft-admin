@@ -11,9 +11,10 @@ type Kind = 'checkin' | 'month' | 'checkout';
 type Reading = { type: Kind; date: string; value: number; billed: boolean; photo?: boolean };
 type Segment = { from: string; to: string; fromValue: number; toValue: number; units: number; amount: number; billed: boolean; endType: Kind; ok: boolean; text: string };
 type Stay = { room: string; type: string; guest: string; guests: string; checkIn: string; checkOut: string; readings: Reading[]; segments: Segment[]; today: { type: Kind; done: boolean }[] };
+type Form = { type: Kind; date: string; value: string; image?: string; ai?: 'ok' | 'check' | 'fail' };
 type Data = { rate: number; today: string; stays: Stay[] };
 
-async function call(action: 'meter-stays' | 'meter-reading' | 'meter-photo', init?: { method?: string; body?: unknown; query?: Record<string, string> }) {
+async function call(action: 'meter-stays' | 'meter-reading' | 'meter-photo' | 'meter-read', init?: { method?: string; body?: unknown; query?: Record<string, string> }) {
   const qs = new URLSearchParams({ action, ...init?.query });
   const res = await fetch(`/api/daily-summary?${qs}`, {
     method: init?.method || 'GET',
@@ -69,7 +70,7 @@ export default function MeterReadings() {
   const [tick, setTick] = useState(0);
   const [copied, setCopied] = useState('');
   // ฟอร์มเพิ่มเลขต่อ stay (key = room|checkIn)
-  const [form, setForm] = useState<Record<string, { type: Kind; date: string; value: string }>>({});
+  const [form, setForm] = useState<Record<string, Form>>({});
 
   useEffect(() => {
     let alive = true;
@@ -96,6 +97,22 @@ export default function MeterReadings() {
     setBusy(key); setErr('');
     try { await call('meter-reading', { method: 'PUT', body: { ...body, op: 'photo', image: await shrinkPhoto(file) } }); reload(); }
     catch (e) { setErr((e as Error).message); }
+    finally { setBusy(''); }
+  };
+  // ถ่ายก่อน → AI อ่านเลขมาเติมในช่อง (ยังไม่บันทึกจนกว่าจะกดบันทึก)
+  const scan = async (k: string, base: Form, file?: File) => {
+    if (!file) return;
+    setBusy(`sc:${k}`); setErr('');
+    const patch = (p: Partial<Form>) => setForm(prev => ({ ...prev, [k]: { ...(prev[k] || base), ...p } }));
+    try {
+      const image = await shrinkPhoto(file);
+      patch({ image, value: '', ai: undefined });
+      try {
+        const r = await call('meter-read', { method: 'POST', body: { image } });
+        if (typeof r.value === 'number') patch({ value: String(r.value), ai: r.confidence === 'high' ? 'ok' : 'check' });
+        else patch({ ai: 'fail' });
+      } catch { patch({ ai: 'fail' }); }
+    } catch (e) { setErr((e as Error).message); }
     finally { setBusy(''); }
   };
   const view = async (key: string, query: Record<string, string>) => {
@@ -125,7 +142,7 @@ export default function MeterReadings() {
 
       {data?.stays.map(s => {
         const k = `${s.room}|${s.checkIn}`;
-        const f = form[k] || { type: (s.readings.length === 0 ? 'checkin' : 'month') as Kind, date: data.today, value: '' };
+        const f: Form = form[k] || { type: (s.readings.length === 0 ? 'checkin' : 'month') as Kind, date: data.today, value: '' };
         const set = (patch: Partial<typeof f>) => setForm(prev => ({ ...prev, [k]: { ...f, ...patch } }));
         const due = s.today.filter(x => !x.done);
         return (
@@ -199,14 +216,31 @@ export default function MeterReadings() {
               );
             })}
 
-            <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <label className="press focus-ring" style={{ ...btn, marginTop: 12, width: '100%', background: T.brassPale, fontWeight: 700, opacity: busy ? 0.6 : 1 }}>
+              {busy === `sc:${k}` ? Spin : <Camera size={16} />}{busy === `sc:${k}` ? t('mt_reading') : t('mt_scan')}
+              <input type="file" accept="image/*" capture="environment" hidden disabled={!!busy}
+                onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; scan(k, f, file); }} />
+            </label>
+            {f.image && (
+              <div style={{ marginTop: 8 }}>
+                <img src={`data:image/jpeg;base64,${f.image}`} alt={t('mt_view_photo')} onClick={() => setViewer(`data:image/jpeg;base64,${f.image}`)} style={{ width: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 10, cursor: 'zoom-in' }} />
+                {f.ai && <div role="status" style={{ marginTop: 6, fontSize: 13, fontWeight: 700, color: f.ai === 'ok' ? T.sage : T.wine }}>{t(f.ai === 'ok' ? 'mt_ai_ok' : f.ai === 'check' ? 'mt_ai_check' : 'mt_ai_fail')}</div>}
+              </div>
+            )}
+
+            <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <select aria-label={t('mt_type')} value={f.type} onChange={e => set({ type: e.target.value as Kind })} style={{ ...field, minWidth: 120 }}>
                 {(['checkin', 'month', 'checkout'] as Kind[]).map(x => <option key={x} value={x}>{typeLabel(x)}</option>)}
               </select>
               <input aria-label={t('mt_date')} type="date" value={f.date} onChange={e => set({ date: e.target.value })} style={{ ...field, minWidth: 150 }} />
               <input aria-label={t('mt_value')} type="number" inputMode="numeric" min={0} step={1} placeholder={t('mt_value')} value={f.value} onChange={e => set({ value: e.target.value })} style={{ ...field, flex: 1, minWidth: 110 }} />
               <button className="press focus-ring" disabled={!!busy || f.value === '' || !f.date}
-                onClick={async () => { if (await act(`add:${k}`, { op: 'add', room: s.room, checkIn: s.checkIn, type: f.type, date: f.date, value: Number(f.value) })) set({ value: '' }); }}
+                onClick={async () => {
+                  const target = { room: s.room, checkIn: s.checkIn, type: f.type, date: f.date };
+                  if (!await act(`add:${k}`, { ...target, op: 'add', value: Number(f.value) })) return;
+                  set({ value: '', image: undefined, ai: undefined });
+                  if (f.image) await act(`add:${k}`, { ...target, op: 'photo', image: f.image });
+                }}
                 style={{ ...btn, background: T.navy, color: '#fff', borderColor: T.navy }}>
                 {busy === `add:${k}` ? Spin : null}{t('mt_add')}
               </button>
