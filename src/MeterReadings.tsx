@@ -8,7 +8,7 @@ import { getAuthToken } from './auth';
 // คุยกับ hotel-line-bot ผ่าน /api/daily-summary?action=meter-* (admin + employee) · ไม่ลงบิลรายแขกใน Apartmentery
 
 type Kind = 'checkin' | 'month' | 'checkout';
-type Reading = { type: Kind; date: string; value: number; billed: boolean; photo?: boolean };
+type Reading = { type: Kind; date: string; value: number; billed: boolean; photo?: boolean; src?: string };
 type Segment = { from: string; to: string; fromValue: number; toValue: number; units: number; amount: number; billed: boolean; endType: Kind; ok: boolean; text: string };
 type Stay = { room: string; type: string; guest: string; guests: string; checkIn: string; checkOut: string; readings: Reading[]; segments: Segment[]; today: { type: Kind; done: boolean }[] };
 type Form = { type: Kind; date: string; value: string; image?: string; ai?: 'ok' | 'check' | 'fail' };
@@ -160,7 +160,7 @@ export default function MeterReadings() {
                 <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {s.readings.map(r => (
                     <div key={r.type + r.date} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderRadius: 10, background: T.paper, flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 700, minWidth: 78 }}>{typeLabel(r.type)}</span>
+                      <span style={{ fontWeight: 700, minWidth: 78 }}>{typeLabel(r.type)}{r.src === 'apartmentery' && <span title={t('mt_src_apt_hint')} style={{ marginLeft: 6, padding: '1px 8px', borderRadius: 999, background: T.paper, border: `1px solid ${T.hair}`, color: T.inkSoft, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{t('mt_src_apt')}</span>}</span>
                       <span style={{ color: T.inkSoft, minWidth: 92 }}>{r.date}</span>
                       <span style={{ fontWeight: 800, flex: 1 }}>{r.value.toLocaleString('en-US')}</span>
                       {r.photo && (
