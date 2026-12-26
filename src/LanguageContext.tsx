@@ -54,6 +54,8 @@ const DICT: Record<string, { th: string; en: string }> = {
   wc_extra_vacant:      { th: 'ห้องว่าง', en: 'Vacant' },
   maid_tab_weekly: { th: 'รอบประจำสัปดาห์', en: 'Weekly cleaning' },
   maid_tab_meter: { th: 'ค่าไฟ', en: 'Electricity' },
+  mt_src_apt:           { th: 'จาก Apartmentery', en: 'From Apartmentery' },
+  mt_src_apt_hint:      { th: 'เลขนี้ดึงจาก Apartmentery อัตโนมัติ — ตรวจเทียบกับหน้ามิเตอร์ได้ ถ้าแก้เลขเอง ป้ายนี้จะหายไป', en: 'Pulled automatically from Apartmentery — check it against the meter; editing the number removes this tag' },
   mt_title: { th: 'ค่าไฟรายเดือน', en: 'Monthly electricity' },
   mt_rate: { th: 'อัตรา ฿{rate}/หน่วย', en: 'Rate ฿{rate}/unit' },
   mt_empty: { th: 'ยังไม่มีผู้เข้าพักรายเดือนที่ต้องจดมิเตอร์', en: 'No monthly stays need meter readings yet' },
