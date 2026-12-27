@@ -944,7 +944,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
   const [noteModal, setNoteModal]       = useState<{ resId: string; room: string; guest: string; checkin: string; checkout: string; current: string; status: string } | null>(null);
   const [noteText, setNoteText]         = useState('');
-  const [noteSaving, setNoteSaving]     = useState(false);
+  const [noteSaving]     = useState(false);
   const [toast, setToast]               = useState('');
 
   // ── Check-in / No-show / Cancel state (keyed by resId) ──────────────────
@@ -955,21 +955,21 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
     try { return new Set(JSON.parse(localStorage.getItem('ci_cancel') || '[]')); } catch { return new Set(); }
   });
   const [cancelModal,   setCancelModal]   = useState<Stay | null>(null);
-  const [cancelSaving,  setCancelSaving]  = useState(false);
+  const [cancelSaving]  = useState(false);
 
   // ── Early checkout state ─────────────────────────────────────────────────
   const [checkedOutSet,  setCheckedOutSet]  = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('ci_checkout') || '[]')); } catch { return new Set(); }
   });
   const [checkoutModal,  setCheckoutModal]  = useState<Stay | null>(null);
-  const [checkoutSaving, setCheckoutSaving] = useState(false);
+  const [checkoutSaving] = useState(false);
   const [checkoutArmed,  setCheckoutArmed]  = useState(false);
 
   // ── Move room ─────────────────────────────────────────────────────────
   const [moveModal, setMoveModal]     = useState<Stay | null>(null);
   const [moveTargetRoom, setMoveTargetRoom] = useState('');
   const [moveReason, setMoveReason]   = useState('ซ่อมบำรุง');
-  const [moveSaving, setMoveSaving]   = useState(false);
+  const [moveSaving]   = useState(false);
   const [moveError, setMoveError]     = useState('');
 
   // แก้ไข/ต่อพัก — สำหรับกรณี Little Hotelier เปลี่ยนวันเช็คเอาท์แล้วแต่ไม่ส่งอีเมล
@@ -981,7 +981,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
   // แก้ไขวันเช็คอิน — เฉพาะก่อนเช็คอินจริง (ปุ่มจะหายไปทันทีที่สถานะขึ้นว่าเช็คอินแล้ว)
   const [checkinEditModal,  setCheckinEditModal]  = useState<Stay | null>(null);
   const [checkinEditDate,   setCheckinEditDate]   = useState('');
-  const [checkinEditSaving, setCheckinEditSaving] = useState(false);
+  const [checkinEditSaving] = useState(false);
   const [checkinEditError,  setCheckinEditError]  = useState('');
 
   // ── Room-status grid: refs to each rendered card (for scroll/highlight) ──
@@ -1000,35 +1000,36 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
     // phone/PC) see the check-in too — previously this only lived in
     // this browser's localStorage and never synced anywhere.
     try {
-      await fetch(GAS_API, {
+      const r = await fetch(GAS_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'markCheckedIn', resId }),
       });
-    } catch {
-      showToast(`⚠️ ${t('ci_save_failed')}`);
+      const j = await r.json().catch(() => ({} as { ok?: boolean; error?: string }));
+      if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    } catch (e) {
+      setFlag(setCiDoneSet, 'ci_done', resId, false);
+      const s = stays.find(x => x.resId === resId);
+      reportFail('บันทึกเช็คอิน', { roomNum: s?.roomNum ?? '', guest: s?.guest ?? resId }, e);
     }
   }
 
   async function confirmCancel(s: Stay) {
-    setCancelSaving(true);
+    setFlag(setCancelledSet, 'ci_cancel', s.resId, true);
+    showToast('⏳ กำลังยกเลิก...');
     try {
       const r = await fetch(`/api/gas-proxy?app=todo&action=cancelBooking&id=${encodeURIComponent(s.resId)}`);
-      let j: { ok?: boolean; error?: string } = {};
-      try { j = await r.json(); } catch { /* non-JSON */ }
+      const j = await r.json().catch(() => ({} as { ok?: boolean; error?: string }));
       if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
-      const next = new Set(cancelledSet).add(s.resId);
-      setCancelledSet(next);
-      localStorage.setItem('ci_cancel', JSON.stringify([...next]));
       showToast(`🚫 ${t('ci_cancel_booking_done')}`);
-    } catch {
-      showToast(`❌ ${t('ci_save_failed')}`);
-    } finally {
-      setCancelSaving(false);
+    } catch (e) {
+      setFlag(setCancelledSet, 'ci_cancel', s.resId, false);
+      reportFail('ยกเลิกการจอง', s, e);
     }
   }
   async function confirmCheckout(s: Stay) {
-    setCheckoutSaving(true);
+    setFlag(setCheckedOutSet, 'ci_checkout', s.resId, true);
+    showToast('⏳ กำลังบันทึก...');
     try {
       const newCheckout = today();
       const r = await fetch(GAS_API, {
@@ -1036,13 +1037,10 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'earlyCheckout', resId: s.resId, isEarly: true, newCheckout }),
       });
-      let j: { ok?: boolean; error?: string; apartmenterySynced?: boolean; apartmenteryNote?: string; dateUnchanged?: boolean } = {};
+      let j: { ok?: boolean; error?: string; apartmenterySynced?: boolean; apartmenteryNote?: string; dateUnchanged?: boolean; apartmenteryQueued?: boolean } = {};
       try { j = await r.json(); } catch { /* non-JSON */ }
       if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
-      const next = new Set(checkedOutSet).add(s.resId);
-      setCheckedOutSet(next);
-      localStorage.setItem('ci_checkout', JSON.stringify([...next]));
-      if (j.apartmenterySynced || j.dateUnchanged) {
+      if (j.apartmenterySynced || j.apartmenteryQueued || j.dateUnchanged) {
         showToast(`🧳 ${t('ci_checkout_early')}`);
       } else {
         // Same diagnostic pattern as the extend-date flow — don't say
@@ -1051,30 +1049,30 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
         setToast(`🧳 ${t('ci_checkout_early')} — ${apartmenteryNoteTH_(j.apartmenteryNote)}`);
         setTimeout(() => setToast(''), 6000);
       }
-    } catch {
-      showToast(`❌ ${t('ci_save_failed')}`);
-    } finally {
-      setCheckoutSaving(false);
+    } catch (e) {
+      setFlag(setCheckedOutSet, 'ci_checkout', s.resId, false);
+      reportFail('เช็คเอาท์', s, e);
     }
   }
 
   async function confirmMoveRoom() {
     if (!moveModal || !moveTargetRoom) return;
-    setMoveSaving(true);
-    setMoveError('');
     const s = moveModal;
+    const newRoom = moveTargetRoom;
+    patchStay(s.resId, { roomNum: newRoom });
+    setMoveModal(null);
+    setMoveTargetRoom('');
+    showToast('⏳ กำลังย้ายห้อง...');
     try {
       const r = await fetch(GAS_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'moveGuestRoom', resId: s.resId, newRoom: moveTargetRoom, reason: moveReason }),
+        body: JSON.stringify({ action: 'moveGuestRoom', resId: s.resId, newRoom, reason: moveReason }),
       });
       let j: { ok?: boolean; error?: string; case?: string; segmentBResId?: string } = {};
       try { j = await r.json(); } catch { /* non-JSON */ }
       if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
 
-      setMoveModal(null);
-      setMoveTargetRoom('');
 
       // Full reload instead of a local patch — needed for both cases:
       // case 1 (before checkin) keeps the same resId but the row moved
@@ -1087,18 +1085,17 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
       const target = fresh.find(x => x.resId === targetResId);
 
       if (target) {
-        showToast(`🏠 ${t('ci_move_room_success')}: ${s.roomNum} → ${moveTargetRoom}`);
+        showToast(`🏠 ${t('ci_move_room_success')}: ${s.roomNum} → ${newRoom}`);
         goToRoomCard(folderKey(target.roomNum, target.checkin, target.resId), target.roomNum);
       } else {
         // Moved successfully but the result fell outside load()'s window
         // (checked-in / checking-out-today / arriving within 5 days) —
         // still a success, just nothing to scroll to on this view.
-        showToast(`🏠 ${t('ci_move_room_success')}: ${s.roomNum} → ${moveTargetRoom} (${t('ci_move_room_not_in_view')})`);
+        showToast(`🏠 ${t('ci_move_room_success')}: ${s.roomNum} → ${newRoom} (${t('ci_move_room_not_in_view')})`);
       }
     } catch (err) {
-      setMoveError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setMoveSaving(false);
+      patchStay(s.resId, { roomNum: s.roomNum });
+      reportFail(`ย้ายห้อง → ${newRoom} `, s, err);
     }
   }
 
@@ -1120,14 +1117,14 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
         body: JSON.stringify({ action: 'earlyCheckout', resId: s.resId, isEarly: false, newCheckout: s.checkout }),
       });
       const text = await r.text();
-      let j: { ok?: boolean; error?: string; apartmenterySynced?: boolean; apartmenteryNote?: string; dateUnchanged?: boolean } = {};
+      let j: { ok?: boolean; error?: string; apartmenterySynced?: boolean; apartmenteryNote?: string; dateUnchanged?: boolean; apartmenteryQueued?: boolean } = {};
       try { j = JSON.parse(text); } catch { /* non-JSON */ }
       console.log('[auto-checkout] response for', s.resId, r.status, text);
       if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}: ${text.slice(0, 200)}`);
       const next = new Set(checkedOutSet).add(s.resId);
       setCheckedOutSet(next);
       localStorage.setItem('ci_checkout', JSON.stringify([...next]));
-      if (j.apartmenterySynced || j.dateUnchanged) {
+      if (j.apartmenterySynced || j.apartmenteryQueued || j.dateUnchanged) {
         showToast(`🧳 ห้อง ${s.roomNum} ${t('ci_checked_out_done')}`);
       } else {
         setToast(`🧳 ห้อง ${s.roomNum} ${t('ci_checked_out_done')} — ${apartmenteryNoteTH_(j.apartmenteryNote)}`);
@@ -1135,6 +1132,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
       }
     } catch (e) {
       console.error('[auto-checkout] failed for', s.resId, e);
+      alertAdmin(`เช็คเอาท์อัตโนมัติไม่สำเร็จ ห้อง ${s.roomNum} ${s.guest}: ${String(e)}`);
     } finally {
       autoCheckoutInFlight.current.delete(s.resId);
     }
@@ -1144,6 +1142,36 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
 
   function folderKey(room: string, checkin: string, resId: string): string {
     return `${room}_${checkin}_${resId || 'noid'}`;
+  }
+
+  function alertAdmin(text: string) {
+    fetch('/api/maid-note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: 'admin', note: `⚠️ ${text}` }),
+    }).catch(() => { /* หน้าจอเตือนอยู่แล้ว */ });
+  }
+
+  // บันทึกไม่สำเร็จ: เตือนบนจอ + แจ้งแอดมิน แล้วโหลดข้อมูลจริงกลับมา
+  function reportFail(what: string, s: { roomNum: string; guest: string }, err: unknown) {
+    const msg = `${what}ไม่สำเร็จ ห้อง ${s.roomNum} ${s.guest}: ${err instanceof Error ? err.message : String(err)}`;
+    alertAdmin(msg);
+    alert(`⚠️ ${msg}`);
+    load();
+  }
+
+  function patchStay(resId: string, patch: Partial<Stay>) {
+    setStays(prev => prev.map(x => x.resId === resId ? { ...x, ...patch } : x));
+    setAllStaysRaw(prev => prev.map(x => x.resId === resId ? { ...x, ...patch } : x));
+  }
+
+  function setFlag(setter: React.Dispatch<React.SetStateAction<Set<string>>>, storageKey: string, resId: string, on: boolean) {
+    setter(prev => {
+      const next = new Set(prev);
+      if (on) next.add(resId); else next.delete(resId);
+      localStorage.setItem(storageKey, JSON.stringify([...next]));
+      return next;
+    });
   }
 
   function showToast(msg: string) { setToast(msg); setTimeout(() => setToast(''), 2500); }
@@ -1170,13 +1198,17 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
 
   async function saveNote() {
     if (!noteModal) return;
-    setNoteSaving(true);
     const { resId, room, guest, checkin, checkout, status } = noteModal;
     const text = noteText; // capture before any state change
     // Rooms that are only "arriving soon" (not checking in today) shouldn't
     // ping the maid group right away — the note just needs to be in Sheet1
     // so it rides along with the regular 19:00 daily maid summary instead.
     const isArrivingSoon = status === 'arriving-soon';
+    const oldNote = noteModal.current || '';
+    patchStay(resId, { note: text });
+    setNoteModal(null);
+    setNoteText('');
+    showToast('⏳ กำลังบันทึก...');
     const pushKey = `${resId}|${text}`;
 
     // LINE ถึงกลุ่มแม่บ้านไม่ควรขึ้นกับว่า GAS ตอบทันหรือไม่ — ยิงควบคู่กับการเขียน Sheet
@@ -1205,17 +1237,17 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
       ? (lineRes.ok === false ? t('ci_note_saved_line_warn') + (lineRes.error || 'error') : t('ci_note_saved_line_ok'))
       : '';
 
+    if (lineRes && lineRes.ok === false) {
+      lastMaidPushRef.current = '';
+      alertAdmin(`ส่งโน้ตถึงแม่บ้านไม่สำเร็จ ห้อง ${room} ${guest}: ${lineRes.error || 'error'}\n${text}`);
+    }
     if (saveErr) {
-      // เก็บ modal ไว้ให้กดบันทึกใหม่ได้ (ข้อความไม่หาย)
-      showToast(t('ci_save_failed_colon') + String(saveErr) + (lineRes && lineRes.ok !== false ? ' — ' + t('ci_note_line_sent_sheet_failed') : ''));
+      patchStay(resId, { note: oldNote });
+      reportFail(`บันทึกโน้ต "${text}" ${lineRes && lineRes.ok !== false ? '(ส่ง LINE แม่บ้านแล้ว) ' : ''}`, { roomNum: room, guest }, saveErr);
     } else {
-      setNoteModal(null);
-      setNoteText('');
-      setStays(prev => prev.map(x => x.resId === resId ? { ...x, note: text } : x));
       showToast(timedOut ? t('ci_note_saved_gas_slow') + (lineMsg ? ' — ' + lineMsg : '')
                          : (isArrivingSoon ? t('ci_note_saved_pending_line') : lineMsg));
     }
-    setNoteSaving(false);
   }
 
   function openExtendModal(s: Stay) {
@@ -1234,30 +1266,27 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
     if (!checkinEditModal) return;
     const { resId, checkin: oldCheckin } = checkinEditModal;
     if (!checkinEditDate || checkinEditDate === oldCheckin) { setCheckinEditError(t('ci_extend_pick_diff_date')); return; }
-    setCheckinEditSaving(true);
-    setCheckinEditError('');
+    const target = checkinEditModal;
+    const newCheckin = checkinEditDate;
+    patchStay(resId, { checkin: newCheckin });
+    setCheckinEditModal(null);
+    showToast('⏳ กำลังบันทึก...');
     try {
       const r = await fetch(GAS_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'updateCheckin', resId, newCheckin: checkinEditDate }),
       });
-      let j: { ok?: boolean; error?: string; conflict?: { guest: string; checkout: string }; apartmenterySynced?: boolean; apartmenteryNote?: string } = {};
+      let j: { ok?: boolean; error?: string; conflict?: { guest: string; checkout: string }; apartmenterySynced?: boolean; apartmenteryNote?: string; apartmenteryQueued?: boolean } = {};
       try { j = await r.json(); } catch { /* non-JSON */ }
       if (!r.ok || j.ok === false) {
-        if (j.error === 'conflict' && j.conflict) {
-          setCheckinEditError(`${t('ci_extend_conflict')} — ${j.conflict.guest} (${j.conflict.checkout})`);
-        } else {
-          setCheckinEditError(j.error || `HTTP ${r.status}`);
-        }
-        setCheckinEditSaving(false);
-        return;
+        throw new Error(j.error === 'conflict' && j.conflict
+          ? `${t('ci_extend_conflict')} — ${j.conflict.guest} (${j.conflict.checkout})`
+          : j.error || `HTTP ${r.status}`);
       }
 
-      setStays(prev => prev.map(x => x.resId === resId ? { ...x, checkin: checkinEditDate } : x));
-      setCheckinEditModal(null);
-      if (j.apartmenterySynced) {
-        showToast(`🗓️ บันทึกวันเช็คอินใหม่แล้ว ซิงก์ Apartmentery เรียบร้อย`);
+      if (j.apartmenterySynced || j.apartmenteryQueued) {
+        showToast(`🗓️ บันทึกวันเช็คอินใหม่แล้ว`);
       } else {
         // sheet saved but Apartmentery push didn't go through — show the real
         // reason (same translator the check-out flow uses) so Nathan knows
@@ -1266,9 +1295,8 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
         setTimeout(() => setToast(''), 6000);
       }
     } catch (e) {
-      setCheckinEditError(String(e));
-    } finally {
-      setCheckinEditSaving(false);
+      patchStay(resId, { checkin: oldCheckin });
+      reportFail('เปลี่ยนวันเช็คอิน', target, e);
     }
   }
 
@@ -1292,6 +1320,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
       } catch (e) {
+        alertExtend(`บันทึกวันแล้ว แต่ส่งข้อความถึงแม่บ้านไม่สำเร็จ: ${String(e)}`);
         alert(`⚠️ บันทึกวันแล้ว แต่ส่ง LINE ถึงแม่บ้านไม่สำเร็จ — กรุณาแจ้งเอง (ห้อง ${room}) ${String(e)}`);
       }
     };
@@ -1302,7 +1331,9 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
       const cachedRs = readRoomStatusCache();
       if (cachedRs) writeRoomStatusCache({ ...cachedRs, stays: cachedRs.stays.map(x => x.resId === resId ? { ...x, checkout: date } : x) });
     };
+    const alertExtend = (text: string) => alertAdmin(`${text}\nห้อง ${room} ${guest}\nเช็คเอาท์ ${oldCheckout} → ${extendDate}`);
     const fail = (msg: string) => {
+      alertExtend(`เปลี่ยนวันเช็คเอาท์ไม่สำเร็จ (ยังไม่ได้แจ้งแม่บ้าน): ${msg}`);
       applyCheckout(oldCheckout);
       alert(`⚠️ เปลี่ยนวันเช็คเอาท์ห้อง ${room} ไม่สำเร็จ (ยังไม่ได้แจ้งแม่บ้าน)\n${msg}`);
     };
@@ -1360,6 +1391,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
       await notifyMaid();
     } catch (e) {
       // Network drop mid-request: the write may still have landed — resync.
+      alertExtend(`เน็ตขัดข้องตอนเปลี่ยนวันเช็คเอาท์ ให้ตรวจสอบ: ${String(e)}`);
       showToast(`⚠️ เน็ตขัดข้อง — ตรวจวันเช็คเอาท์และกลุ่มแม่บ้านอีกครั้ง (${String(e)})`);
       setTimeout(() => { load(); }, 8000);
     }
