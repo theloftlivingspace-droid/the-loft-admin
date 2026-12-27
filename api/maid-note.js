@@ -27,8 +27,12 @@ export default async function handler(req, res) {
   for await (const chunk of req) chunks.push(chunk);
   const body = Buffer.concat(chunks).toString();
 
+  // target: 'admin' → แจ้งเฉพาะแอดมิน (เรื่องระบบทำงานไม่สำเร็จ) ไม่เข้ากลุ่มแม่บ้าน
+  let toAdmin = false;
+  try { toAdmin = JSON.parse(body).target === 'admin'; } catch { /* bot จะตอบ error เอง */ }
+
   try {
-    const r = await fetch(`${LINE_BOT_URL}/api/send-maid-note`, {
+    const r = await fetch(`${LINE_BOT_URL}/api/${toAdmin ? 'send-admin-alert' : 'send-maid-note'}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
