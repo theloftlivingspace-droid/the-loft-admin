@@ -955,7 +955,7 @@ const CheckInOut = forwardRef<CheckInOutHandle, CheckInOutProps>(function CheckI
     try { return new Set(JSON.parse(localStorage.getItem('ci_cancel') || '[]')); } catch { return new Set(); }
   });
   const [cancelModal,   setCancelModal]   = useState<Stay | null>(null);
-  const [cancelSaving,  setCancelSaving]  = useState(false);
+  const [cancelSaving]  = useState(false);
 
   // ── Early checkout state ─────────────────────────────────────────────────
   const [checkedOutSet,  setCheckedOutSet]  = useState<Set<string>>(() => {
