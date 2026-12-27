@@ -91,6 +91,7 @@ export default function MeterReadings() {
   };
   const errText = (code: string) => code === 'lower_than_previous' ? t('mt_err_lower') : code === 'photo_not_found' ? t('mt_err_photo') : code;
   const [viewer, setViewer] = useState('');
+  const [viewerName, setViewerName] = useState('meter.jpg');
 
   // ถ่ายก่อน → AI อ่านเลขมาเติมในช่อง (ยังไม่บันทึกจนกว่าจะกดบันทึก)
   const scan = async (k: string, base: Form, file?: File) => {
@@ -110,9 +111,36 @@ export default function MeterReadings() {
   };
   const view = async (key: string, query: Record<string, string>) => {
     setBusy(key); setErr('');
-    try { setViewer('data:image/jpeg;base64,' + String((await call('meter-photo', { query })).image)); }
+    try {
+      const image = String((await call('meter-photo', { query })).image);
+      setViewerName(['meter', query.room, query.type, query.date].filter(Boolean).join('-').replace(/[^A-Za-z0-9_-]/g, '') + '.jpg');
+      setViewer('data:image/jpeg;base64,' + image);
+    }
     catch (e) { setErr((e as Error).message); }
     finally { setBusy(''); }
+  };
+  // บันทึกรูปลงเครื่อง — <a download> กับ data URL ใช้ไม่ได้บน iPhone (Safari เมินคำสั่ง download) จึงแปลงเป็นไฟล์จริง:
+  // มือถือ → แผ่นแชร์ (บันทึกรูป/ลงไฟล์) · เดสก์ท็อป/Android → ดาวน์โหลดผ่าน blob · ล้มเหลวทั้งคู่ → เปิดรูปในแท็บใหม่ให้กดค้างบันทึก
+  const savePhoto = async () => {
+    let file: File;
+    try {
+      const bin = atob(viewer.slice(viewer.indexOf(',') + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      file = new File([bytes.buffer as ArrayBuffer], viewerName, { type: 'image/jpeg' });
+    } catch { window.open(viewer, '_blank'); return; }
+    const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
+    if (navigator.maxTouchPoints > 0 && nav.canShare && nav.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: file.name }); return; }
+      catch (e) { if ((e as Error).name === 'AbortError') return; }   // ผู้ใช้กดยกเลิก = ไม่ต้องทำต่อ
+    }
+    try {
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url; a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+    } catch { window.open(viewer, '_blank'); }
   };
   const typeLabel = (k: Kind) => t(k === 'checkin' ? 'mt_type_checkin' : k === 'month' ? 'mt_type_month' : 'mt_type_checkout');
   const Spin = <Loader2 size={14} className="animate-spin" />;
@@ -210,7 +238,7 @@ export default function MeterReadings() {
             </label>
             {f.image && (
               <div style={{ marginTop: 8 }}>
-                <img src={`data:image/jpeg;base64,${f.image}`} alt={t('mt_view_photo')} onClick={() => setViewer(`data:image/jpeg;base64,${f.image}`)} style={{ width: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 10, cursor: 'zoom-in' }} />
+                <img src={`data:image/jpeg;base64,${f.image}`} alt={t('mt_view_photo')} onClick={() => { setViewerName('meter.jpg'); setViewer(`data:image/jpeg;base64,${f.image}`); }} style={{ width: '100%', maxHeight: 260, objectFit: 'contain', borderRadius: 10, cursor: 'zoom-in' }} />
                 {f.ai && <div role="status" style={{ marginTop: 6, fontSize: 13, fontWeight: 700, color: f.ai === 'ok' ? T.sage : T.wine }}>{t(f.ai === 'ok' ? 'mt_ai_ok' : f.ai === 'check' ? 'mt_ai_check' : 'mt_ai_fail')}</div>}
               </div>
             )}
@@ -241,7 +269,7 @@ export default function MeterReadings() {
         <div role="dialog" aria-modal="true" onClick={() => setViewer('')} style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 }}>
           <img src={viewer} alt={t('mt_view_photo')} style={{ maxWidth: '100%', maxHeight: '80vh', borderRadius: 10 }} />
           <div style={{ display: 'flex', gap: 8 }}>
-            <a href={viewer} download="meter.jpg" onClick={e => e.stopPropagation()} style={{ ...btn, textDecoration: 'none' }}>{t('mt_download')}</a>
+            <button style={btn} onClick={e => { e.stopPropagation(); savePhoto(); }}>{t('mt_download')}</button>
             <button style={btn} onClick={() => setViewer('')}>{t('mt_close')}</button>
           </div>
         </div>
