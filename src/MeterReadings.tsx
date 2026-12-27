@@ -233,7 +233,7 @@ export default function MeterReadings() {
 
             <label className="press focus-ring" style={{ ...btn, marginTop: 12, width: '100%', background: T.brassPale, fontWeight: 700, opacity: busy ? 0.6 : 1 }}>
               {busy === `sc:${k}` ? Spin : <Camera size={16} />}{busy === `sc:${k}` ? t('mt_reading') : t('mt_take_photo')}
-              <input type="file" accept="image/*" capture="environment" hidden disabled={!!busy}
+              <input type="file" accept="image/*" hidden disabled={!!busy}
                 onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; scan(k, f, file); }} />
             </label>
             {f.image && (
