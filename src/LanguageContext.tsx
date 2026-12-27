@@ -75,7 +75,7 @@ const DICT: Record<string, { th: string; en: string }> = {
   mt_copied: { th: 'คัดลอกแล้ว', en: 'Copied' },
   mt_mark_billed: { th: 'ทำเครื่องหมายส่งคำขอแล้ว', en: 'Mark as requested' },
   mt_billed: { th: 'ส่งคำขอแล้ว ✓', en: 'Requested ✓' },
-  mt_take_photo: { th: 'ถ่ายรูป', en: 'Take photo' },
+  mt_take_photo: { th: 'ถ่าย / เลือกรูป', en: 'Take or choose photo' },
   mt_view_photo: { th: 'ดูรูปมิเตอร์', en: 'View meter photo' },
   mt_download: { th: 'ดาวน์โหลด', en: 'Download' },
   mt_close: { th: 'ปิด', en: 'Close' },
