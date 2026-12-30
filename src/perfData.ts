@@ -34,8 +34,10 @@ export function buildSales(rows: LedgerRow[], stays: Stay[]): Sale[] {
     const ref = (own || list[0]).row;
     const names = tokens(list[0].guest);
     const dist = (s: Stay) => Math.abs(t(s.checkin) - t(ref.checkin));
+    // Payout names can differ from the booking name (e.g. Booking.com), so fall back to same room + check-in.
     const stay = stays.filter(s => tokens(s.guest).some(x => names.includes(x)) && dist(s) <= 20 * DAY)
-      .sort((a, b) => dist(a) - dist(b))[0];
+      .sort((a, b) => dist(a) - dist(b))[0]
+      || (own && stays.find(s => !used.has(s) && !cancelled(s) && s.room.split(' ')[0] === own.row.room && dist(s) === 0));
     if (stay) used.add(stay);
     const live = stay && !cancelled(stay) && span(stay.checkin, stay.checkout) > 0;
     const checkin = live ? stay!.checkin : own ? own.row.checkin : stay?.checkin || ref.checkin;
@@ -48,7 +50,8 @@ export function buildSales(rows: LedgerRow[], stays: Stay[]): Sale[] {
     const paidNights = total <= 31 ? total : Math.min(total, months * 30);
     sales.push({
       room: (stay?.room || ref.room).split(/[ ,]/)[0], checkin, net, paidNights,
-      sold: live ? total : paidNights, status: ref.status, channel: stay?.channel || '',
+      // A paid cancellation counts as one room-night; its money is still spread as before.
+      sold: live ? span(stay!.checkin, stay!.checkout) : stay ? 1 : paidNights, status: ref.status, channel: stay?.channel || '',
     });
   });
   // Real bookings with no money in yet still count as sold rooms; unpaid cancellations do not.
