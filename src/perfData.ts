@@ -39,7 +39,9 @@ export function buildSales(rows: LedgerRow[], stays: Stay[]): Sale[] {
     if (stay) used.add(stay);
     const live = stay && !cancelled(stay) && span(stay.checkin, stay.checkout) > 0;
     const checkin = live ? stay!.checkin : own ? own.row.checkin : stay?.checkin || ref.checkin;
-    const total = live ? span(stay!.checkin, stay!.checkout) : own ? own.row.nights || span(own.row.checkin, own.row.checkout) || 1 : 30;
+    // The payout can cover more nights than the booking sheet recorded: trust the money.
+    const paidSpan = Math.max(0, ...list.filter(x => x.single).map(x => span(x.row.checkin, x.row.checkout)));
+    const total = live ? Math.max(span(stay!.checkin, stay!.checkout), paidSpan) : paidSpan || 30;
     // Monthly stays are paid in 30-night instalments: only count the months paid so far.
     const last = Math.max(...list.filter(s => s.net >= 1000).map(s => t(s.row.date)), t(checkin));
     const months = Math.max(1, Math.floor((last - t(checkin) + 2 * DAY) / (30 * DAY)) + 1);

@@ -281,11 +281,10 @@ export default function PerformanceDashboard() {
 
   const rangeLabel = `${weekStart.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} - ${addDays(weekStart, 6).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
-  // One scale for the whole 3-month range, so bars keep their height while
-  // swiping between weeks (a per-week scale would rescale mid-swipe).
+  // Adaptive scale: fits the week on screen, so a big week elsewhere can't flatten it.
   const chartMax = metric === 'rooms'
-    ? niceMaxRooms(Math.max(...allDays.map(d => d.rooms), 1) * 1.05, TOTAL_ROOMS)
-    : niceMax(Math.max(...allDays.map(d => d.revenue), 1) * 1.05);
+    ? niceMaxRooms(Math.max(...days.map(d => d.rooms), 1) * 1.05, TOTAL_ROOMS)
+    : niceMax(Math.max(...days.map(d => d.revenue), 1) * 1.05);
   const avgVal = avg[metric];
   const avgPct = Math.min(100, (avgVal / chartMax) * 100);
   // 5 evenly-spaced reference lines (0..chartMax), like the vertical axis
@@ -438,6 +437,7 @@ export default function PerformanceDashboard() {
                                 className="press focus-ring w-full rounded-t-md"
                                 style={{
                                   height: `${pct}%`,
+                                  transition: 'height .25s ease',
                                   background: isSelected ? T.brass : isToday ? `${T.brass}CC` : `${T.navy}CC`,
                                   minHeight: 3,
                                   border: 'none',
