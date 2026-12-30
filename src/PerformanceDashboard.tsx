@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLang } from './LanguageContext';
 import { T, FoilRule } from './theme';
+import { buildSales, type LedgerRow, type Stay } from './perfData';
 import { RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
@@ -19,30 +20,6 @@ const LEDGER_API = '/api/gas-proxy?app=todo&action=getRevenueDashboard';
 // split/installment payouts), since each ledger row re-added the same
 // room-nights.
 const STAYS_API = '/api/gas-proxy?app=checkinout&action=getRoomStatus';
-
-interface LedgerRow {
-  date: string;
-  ota: string;
-  bookingId: string;
-  guest: string;
-  room: string;
-  checkin: string;
-  checkout: string;
-  nights: number;
-  gross: number;
-  commission: number;
-  net: number;
-  status: string;
-}
-
-interface Stay {
-  room: string;
-  guest: string;
-  checkin: string;
-  checkout: string;
-  channel: string;
-  resId: string;
-}
 
 // Revenue channel buckets — from Bank_Ledger's "Matched - X" status string.
 // 'SCB' is the bank account, not a real OTA; in practice these are the
@@ -273,48 +250,22 @@ export default function PerformanceDashboard() {
     const roomsCh: Record<string, ChannelAgg>[] = weeks.map(() => ({}));
     const revCh: Record<string, ChannelAgg>[] = weeks.map(() => ({}));
 
-    // Rooms sold + rooms channel breakdown — from actual reservations
-    // (one row per resId — no payout-installment duplication).
-    stays.forEach(s => {
-      const ci = parseYMD(s.checkin);
-      const co = parseYMD(s.checkout);
-      if (!ci || !co) return;
-      const nights = Math.max(0, Math.round((co.getTime() - ci.getTime()) / 86400000));
-      const roomList = (s.room || '').split(',').map(x => x.trim()).filter(x => x && x !== '?');
-      const roomCount = roomList.length || 1;
-      const chKey = roomsChannelKey(s.channel);
-      const meta = roomsChannelMeta(chKey);
-
-      for (let i = 0; i < nights; i++) {
+    // One list of sales drives both metrics (see perfData.ts).
+    buildSales(rows, stays).forEach(sale => {
+      const ci = parseYMD(sale.checkin);
+      if (!ci) return;
+      const add = (i: number, metric: Metric, value: number) => {
         const idx = dayIndex[toLocalDate(addDays(ci, i))];
-        if (idx === undefined) continue;
-        dayAgg[idx].rooms += roomCount;
-        const m = roomsCh[Math.floor(idx / 7)];
-        if (!m[chKey]) m[chKey] = { key: chKey, short: meta.short, hex: meta.hex, rooms: 0, revenue: 0 };
-        m[chKey].rooms += roomCount;
-      }
-    });
-
-    // Revenue + revenue channel breakdown — from Bank_Ledger (settled
-    // payouts). Uses net (actual amount transferred in), spread evenly across its
-    // stay's nights, since no per-night room rate is tracked anywhere.
-    rows.forEach(row => {
-      const ci = parseYMD(row.checkin);
-      const co = parseYMD(row.checkout);
-      if (!ci || !co) return;
-      const nights = row.nights > 0 ? row.nights : Math.max(1, Math.round((co.getTime() - ci.getTime()) / 86400000));
-      const revPerNight = (Number(row.net) || 0) / nights;
-      const chKey = revenueChannelKey(row.status);
-      const meta = revenueChannelMeta(chKey);
-
-      for (let i = 0; i < nights; i++) {
-        const idx = dayIndex[toLocalDate(addDays(ci, i))];
-        if (idx === undefined) continue;
-        dayAgg[idx].revenue += revPerNight;
-        const m = revCh[Math.floor(idx / 7)];
-        if (!m[chKey]) m[chKey] = { key: chKey, short: meta.short, hex: meta.hex, rooms: 0, revenue: 0 };
-        m[chKey].revenue += revPerNight;
-      }
+        if (idx === undefined) return;
+        dayAgg[idx][metric] += value;
+        const key = metric === 'rooms' ? roomsChannelKey(sale.channel || revenueChannelMeta(revenueChannelKey(sale.status)).short) : revenueChannelKey(sale.status);
+        const meta = metric === 'rooms' ? roomsChannelMeta(key) : revenueChannelMeta(key);
+        const m = (metric === 'rooms' ? roomsCh : revCh)[Math.floor(idx / 7)];
+        if (!m[key]) m[key] = { key, short: meta.short, hex: meta.hex, rooms: 0, revenue: 0 };
+        m[key][metric] += value;
+      };
+      for (let i = 0; i < sale.sold; i++) add(i, 'rooms', 1);
+      for (let i = 0; i < sale.paidNights; i++) add(i, 'revenue', sale.net / sale.paidNights);
     });
 
     return { allDays: dayAgg, roomsCh, revCh };
