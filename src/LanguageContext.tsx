@@ -59,6 +59,8 @@ const DICT: Record<string, { th: string; en: string }> = {
   mt_title: { th: 'ค่าไฟรายเดือน', en: 'Monthly electricity' },
   mt_rate: { th: 'อัตรา ฿{rate}/หน่วย', en: 'Rate ฿{rate}/unit' },
   mt_empty: { th: 'ยังไม่มีผู้เข้าพักรายเดือนที่ต้องจดมิเตอร์', en: 'No monthly stays need meter readings yet' },
+  mt_today_left: { th: 'วันนี้ต้องถ่ายมิเตอร์ อีก {n} ห้อง', en: '{n} room(s) still need a meter photo today' },
+  mt_today_done: { th: 'จดมิเตอร์วันนี้ครบแล้ว', en: "Today's meter readings are done" },
   mt_due_today: { th: 'วันนี้ต้องจดมิเตอร์: {what}', en: 'Meter reading due today: {what}' },
   mt_type_checkin: { th: 'เช็คอิน', en: 'Check-in' },
   mt_type_month: { th: 'สิ้นเดือน', en: 'Month end' },

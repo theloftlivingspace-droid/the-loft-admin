@@ -149,6 +149,12 @@ export default function MeterReadings() {
     try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(''), 2000); } catch { window.prompt(t('mt_copy'), text); }
   };
 
+  // ห้องที่ยังต้องจดวันนี้ขึ้นบนสุด (ลำดับเดิมภายในกลุ่ม)
+  const isDue = (s: Stay) => s.today.some(x => !x.done);
+  const stays = data ? [...data.stays].sort((a, b) => Number(isDue(b)) - Number(isDue(a))) : [];
+  const todayStays = stays.filter(s => s.today.length > 0);
+  const stayId = (s: Stay) => `meter-${s.room}-${s.checkIn}`;
+
   return (
     <div className="p-4 md:p-8 f-thai" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 820 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -161,15 +167,35 @@ export default function MeterReadings() {
       {loading && !data && <div style={{ fontSize: 14, color: T.inkSoft }}>{t('wc_loading')}</div>}
       {data && data.stays.length === 0 && <div style={{ ...card, fontSize: 14, color: T.inkSoft }}>{t('mt_empty')}</div>}
 
-      {data?.stays.map(s => {
+      {todayStays.length > 0 && (() => {
+        const left = todayStays.filter(isDue).length;
+        return (
+          <div role="status" style={{ ...card, background: left ? T.wineTint : T.sageTint, border: `2px solid ${left ? T.wine : T.sage}` }}>
+            <div style={{ fontWeight: 800, fontSize: 17, color: left ? T.wine : T.sage }}>
+              {left ? t('mt_today_left').replace('{n}', String(left)) : t('mt_today_done')}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+              {todayStays.map(s => (
+                <button key={stayId(s)} className="press focus-ring"
+                  onClick={() => document.getElementById(stayId(s))?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  style={{ ...btn, minWidth: 72, fontSize: 18, fontWeight: 800, background: isDue(s) ? T.wine : '#fff', color: isDue(s) ? '#fff' : T.sage, borderColor: isDue(s) ? T.wine : T.sage }}>
+                  {!isDue(s) && <Check size={16} />}{s.room}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {stays.map(s => {
         const k = `${s.room}|${s.checkIn}`;
-        const f: Form = form[k] || { type: (s.readings.length === 0 ? 'checkin' : 'month') as Kind, date: data.today, value: '' };
+        const f: Form = form[k] || { type: (s.readings.length === 0 ? 'checkin' : 'month') as Kind, date: data!.today, value: '' };
         const set = (patch: Partial<typeof f>) => setForm(prev => ({ ...prev, [k]: { ...f, ...patch } }));
         const due = s.today.filter(x => !x.done);
         return (
-          <div key={k} style={card}>
+          <div key={k} id={stayId(s)} style={{ ...card, scrollMarginTop: 16, ...(due.length > 0 ? { border: `3px solid ${T.wine}` } : {}) }}>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-              <div style={{ minWidth: 52, textAlign: 'center', padding: '8px 6px', borderRadius: 10, background: T.navy, color: T.brass, fontWeight: 800 }}>{s.room}</div>
+              <div style={{ minWidth: 52, textAlign: 'center', padding: '8px 6px', borderRadius: 10, background: due.length > 0 ? T.wine : T.navy, color: due.length > 0 ? '#fff' : T.brass, fontWeight: 800, fontSize: due.length > 0 ? 20 : undefined }}>{s.room}</div>
               <div style={{ flex: 1, minWidth: 160 }}>
                 <div style={{ fontWeight: 700, color: T.ink }}>{s.guest}</div>
                 <div style={{ fontSize: 12, color: T.inkSoft }}>{[s.type, s.guests, `${s.checkIn} → ${s.checkOut}`].filter(Boolean).join(' · ')}</div>
@@ -177,7 +203,8 @@ export default function MeterReadings() {
             </div>
 
             {due.length > 0 && (
-              <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: T.brassPale, color: T.ink, fontSize: 14, fontWeight: 700 }}>
+              <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: T.wine, color: '#fff', fontSize: 15, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Camera size={18} />
                 {t('mt_due_today').replace('{what}', due.map(x => typeLabel(x.type)).join(', '))}
               </div>
             )}
@@ -231,7 +258,7 @@ export default function MeterReadings() {
               );
             })}
 
-            <label className="press focus-ring" style={{ ...btn, marginTop: 12, width: '100%', background: T.brassPale, fontWeight: 700, opacity: busy ? 0.6 : 1 }}>
+            <label className="press focus-ring" style={{ ...btn, marginTop: 12, width: '100%', background: due.length > 0 ? T.wine : T.brassPale, color: due.length > 0 ? '#fff' : T.ink, fontWeight: 700, opacity: busy ? 0.6 : 1 }}>
               {busy === `sc:${k}` ? Spin : <Camera size={16} />}{busy === `sc:${k}` ? t('mt_reading') : t('mt_take_photo')}
               <input type="file" accept="image/*" hidden disabled={!!busy}
                 onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; scan(k, f, file); }} />
